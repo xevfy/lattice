@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "lyrix",
+  "name": "Lyrix",
+  "summary": "Текст песен в строке меню macOS",
+  "homepage": "https://github.com/xevfy/lyrix",
+  "source": "xevfy/lyrix",
+  "tags": ["macos", "music", "menubar"],
+  "releases": [
+    {
+      "version": "2.0.0-beta.1",
+      "channel": "beta",
+      "publishedAtMs": 1767225600000,
+      "notesUrl": "https://github.com/xevfy/lyrix/releases/tag/v2.0.0-beta.1",
+      "artifacts": [
+        {
+          "target": { "os": "macos", "arch": "aarch64" },
+          "url": "https://github.com/xevfy/lyrix/releases/download/v2.0.0-beta.1/lyrix-aarch64.zip",
+          "sha256": "5d41402abc4b2a76b9719d911017c5925d41402abc4b2a76b9719d911017c592",
+          "sizeBytes": 4194304,
+          "install": {
+            "type": "portable",
+            "stripPrefix": "lyrix-2.0.0-beta.1/",
+            "executable": "Lyrix.app/Contents/MacOS/Lyrix"
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.4.0",
+      "channel": "stable",
+      "publishedAtMs": 1764547200000,
+      "notesUrl": "https://github.com/xevfy/lyrix/releases/tag/v1.4.0",
+      "artifacts": [
+        {
+          "target": { "os": "macos", "arch": "aarch64" },
+          "url": "https://github.com/xevfy/lyrix/releases/download/v1.4.0/lyrix-aarch64.zip",
+          "sha256": "6c62272e07bb014262b821756295c58c17d571243e0b1c2e6b4b4b8f6f0fa5e3",
+          "sizeBytes": 3145728,
+          "install": {
+            "type": "portable",
+            "stripPrefix": "lyrix-1.4.0/",
+            "executable": "Lyrix.app/Contents/MacOS/Lyrix"
+          }
+        },
+        {
+          "target": { "os": "linux", "arch": "x86_64" },
+          "url": "https://github.com/xevfy/lyrix/releases/download/v1.4.0/lyrix-x86_64.tar.gz",
+          "sha256": "11f6ad8ec52a2984abaafd7c3b516503785c2072fb7c40cf8fb65a8c4938b6a2",
+          "sizeBytes": 2097152,
+          "install": {
+            "type": "raw",
+            "executable": "lyrix"
+          }
+        }
+      ]
+    }
+  ]
+}

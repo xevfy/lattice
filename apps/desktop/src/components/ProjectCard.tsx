@@ -1,0 +1,143 @@
+import DownloadIcon from "@mui/icons-material/Download";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import UpdateIcon from "@mui/icons-material/Update";
+import {
+  Avatar,
+  Box,
+  Button,
+  Card,
+  CardActions,
+  CardContent,
+  Chip,
+  CircularProgress,
+  Stack,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+
+import { initials, osLabel } from "../lib/format";
+import type { IndexProject, InstalledInfo } from "../types";
+
+interface ProjectCardProps {
+  project: IndexProject;
+  installed?: InstalledInfo;
+  busy: boolean;
+  updateAvailable: boolean;
+  onInstall: () => void;
+  onDetails: () => void;
+}
+
+export function ProjectCard({
+  project,
+  installed,
+  busy,
+  updateAvailable,
+  onInstall,
+  onDetails,
+}: ProjectCardProps) {
+  const platforms = project.targets ?? [];
+
+  return (
+    <Card
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        "&:hover": {
+          boxShadow: (theme) => theme.shadows[4],
+          transform: "translateY(-1px)",
+        },
+      }}
+    >
+      <CardContent sx={{ flex: 1, pb: 1 }}>
+        <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
+          <Avatar
+            variant="rounded"
+            sx={{
+              bgcolor: "primary.main",
+              color: "primary.contrastText",
+              width: 44,
+              height: 44,
+              borderRadius: 3,
+              fontWeight: 700,
+            }}
+          >
+            {initials(project.name)}
+          </Avatar>
+
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Typography variant="subtitle1" noWrap title={project.name}>
+                {project.name}
+              </Typography>
+              <Chip label={`v${project.latest}`} size="small" variant="outlined" />
+            </Stack>
+
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{
+                mt: 0.5,
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+                minHeight: "2.7em",
+              }}
+            >
+              {project.summary ?? "Без описания"}
+            </Typography>
+          </Box>
+        </Stack>
+
+        <Stack direction="row" spacing={0.75} sx={{ mt: 1.5, flexWrap: "wrap", gap: 0.75 }}>
+          {platforms.map((target) => (
+            <Tooltip key={`${target.os}-${target.arch}`} title={target.arch}>
+              <Chip label={osLabel(target.os)} size="small" sx={{ height: 22 }} />
+            </Tooltip>
+          ))}
+
+          {installed ? (
+            <Chip
+              label={updateAvailable ? `${installed.version} → ${project.latest}` : "установлен"}
+              size="small"
+              color={updateAvailable ? "warning" : "success"}
+              variant={updateAvailable ? "outlined" : "filled"}
+              sx={{ height: 22 }}
+            />
+          ) : null}
+        </Stack>
+      </CardContent>
+
+      <CardActions sx={{ px: 2, pb: 1.75, pt: 0, gap: 1 }}>
+        {installed && !updateAvailable ? (
+          <Button variant="outlined" startIcon={<OpenInNewIcon />} onClick={onInstall}>
+            Открыть
+          </Button>
+        ) : (
+          <Button
+            variant="contained"
+            startIcon={
+              busy ? (
+                <CircularProgress size={16} color="inherit" />
+              ) : updateAvailable ? (
+                <UpdateIcon />
+              ) : (
+                <DownloadIcon />
+              )
+            }
+            disabled={busy}
+            onClick={onInstall}
+          >
+            {busy ? "Установка…" : updateAvailable ? "Обновить" : "Установить"}
+          </Button>
+        )}
+
+        <Box sx={{ flex: 1 }} />
+
+        <Button variant="text" onClick={onDetails}>
+          Подробнее
+        </Button>
+      </CardActions>
+    </Card>
+  );
+}

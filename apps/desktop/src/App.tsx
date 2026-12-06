@@ -1,0 +1,289 @@
+import SearchOffIcon from "@mui/icons-material/SearchOff";
+import {
+  Alert,
+  Box,
+  Skeleton,
+  Snackbar,
+  Stack,
+  Typography,
+} from "@mui/material";
+import { CssBaseline, ThemeProvider } from "@mui/material";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+import { ProjectCard } from "./components/ProjectCard";
+import { ProjectDialog } from "./components/ProjectDialog";
+import { Sidebar } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
+import { installProject, loadCatalog } from "./lib/api";
+import { compareVersions } from "./lib/format";
+import { buildTheme, type ColorMode } from "./theme";
+import type { Filter, IndexProject, InstalledInfo, Toast } from "./types";
+
+const MODE_KEY = "berth.theme";
+
+function readMode(): ColorMode {
+  const stored = localStorage.getItem(MODE_KEY);
+  if (stored === "light" || stored === "dark") return stored;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export default function App() {
+  const [mode, setMode] = useState<ColorMode>(readMode);
+  const theme = useMemo(() => buildTheme(mode), [mode]);
+
+  const [projects, setProjects] = useState<IndexProject[]>([]);
+  const [installed, setInstalled] = useState<Record<string, InstalledInfo>>({});
+  const [generatedAtMs, setGeneratedAtMs] = useState<number | null>(null);
+  const [demo, setDemo] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [tag, setTag] = useState<string | null>(null);
+
+  const [selected, setSelected] = useState<IndexProject | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+
+  const refresh = useCallback(async (initial = false) => {
+    if (initial) {
+      setLoading(true);
+    } else {
+      setRefreshing(true);
+    }
+
+    try {
+      const result = await loadCatalog();
+      setProjects(result.projects);
+      setInstalled(result.installed);
+      setGeneratedAtMs(result.generatedAtMs);
+      setDemo(result.source === "demo");
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh(true);
+  }, [refresh]);
+
+  useEffect(() => {
+    localStorage.setItem(MODE_KEY, mode);
+  }, [mode]);
+
+  const hasUpdate = useCallback(
+    (project: IndexProject) => {
+      const local = installed[project.id];
+      return local ? compareVersions(project.latest, local.version) > 0 : false;
+    },
+    [installed],
+  );
+
+  const counts = useMemo<Record<Filter, number>>(() => {
+    const installedCount = projects.filter((project) => installed[project.id]).length;
+    const updates = projects.filter(hasUpdate).length;
+    return { all: projects.length, installed: installedCount, updates };
+  }, [projects, installed, hasUpdate]);
+
+  const tags = useMemo(() => {
+    const frequency = new Map<string, number>();
+    for (const project of projects) {
+      for (const name of project.tags ?? []) {
+        frequency.set(name, (frequency.get(name) ?? 0) + 1);
+      }
+    }
+    return [...frequency.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 12)
+      .map(([name]) => name);
+  }, [projects]);
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+
+    return projects
+      .filter((project) => {
+        if (filter === "installed" && !installed[project.id]) return false;
+        if (filter === "updates" && !hasUpdate(project)) return false;
+        if (tag && !(project.tags ?? []).includes(tag)) return false;
+        if (!needle) return true;
+
+        const haystack = [project.name, project.summary ?? "", ...(project.tags ?? [])]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(needle);
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [projects, installed, filter, tag, query, hasUpdate]);
+
+  const handleInstall = useCallback(
+    async (project: IndexProject) => {
+      const local = installed[project.id];
+      if (local && !hasUpdate(project)) {
+        setToast({ message: `${project.name} уже установлен — открываю ${local.version}`, severity: "info" });
+        setSelected(null);
+        return;
+      }
+
+      setBusyId(project.id);
+      try {
+        const result = await installProject(project);
+        setInstalled((current) => ({
+          ...current,
+          [project.id]: {
+            version: result.version,
+            installedAt: Date.now(),
+            updateAvailable: false,
+          },
+        }));
+        setToast({ message: `${project.name} ${result.version} установлен`, severity: "success" });
+        setSelected(null);
+      } catch (error) {
+        setToast({
+          message: `Не удалось установить ${project.name}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          severity: "error",
+        });
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [installed, hasUpdate],
+  );
+
+  return (
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
+        <TopBar
+          query={query}
+          onQueryChange={setQuery}
+          mode={mode}
+          onToggleMode={() => setMode(mode === "dark" ? "light" : "dark")}
+          onRefresh={() => void refresh(false)}
+          refreshing={refreshing}
+        />
+
+        <Box sx={{ display: "flex", flex: 1, minHeight: 0 }}>
+          <Sidebar
+            filter={filter}
+            onFilterChange={setFilter}
+            counts={counts}
+            tags={tags}
+            activeTag={tag}
+            onTagChange={setTag}
+            generatedAtMs={generatedAtMs}
+            demo={demo}
+          />
+
+          <Box component="main" sx={{ flex: 1, overflowY: "auto", px: 3, py: 2.5 }}>
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: "baseline", mb: 2 }}>
+              <Typography variant="h5">Каталог</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {visible.length} из {projects.length}
+              </Typography>
+            </Stack>
+
+            {demo ? (
+              <Alert severity="info" sx={{ mb: 2, borderRadius: 3 }}>
+                Демо-каталог: данные приходят из заглушки. Подключите реестр, чтобы видеть реальные
+                релизы.
+              </Alert>
+            ) : null}
+
+            {loadError ? (
+              <Alert severity="error" sx={{ mb: 2, borderRadius: 3 }}>
+                Реестр не загружен: {loadError}
+              </Alert>
+            ) : null}
+
+            {loading ? (
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+                  gap: 2,
+                }}
+              >
+                {[0, 1, 2, 3, 4, 5].map((key) => (
+                  <Skeleton key={key} variant="rounded" height={188} />
+                ))}
+              </Box>
+            ) : visible.length === 0 ? (
+              <Box
+                sx={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: 1.5,
+                  py: 10,
+                  color: "text.secondary",
+                }}
+              >
+                <SearchOffIcon sx={{ fontSize: 48 }} />
+                <Typography variant="subtitle1" color="text.primary">
+                  Ничего не найдено
+                </Typography>
+                <Typography variant="body2">Измените запрос или сбросьте фильтры.</Typography>
+              </Box>
+            ) : (
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
+                  gap: 2,
+                }}
+              >
+                {visible.map((project) => (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    installed={installed[project.id]}
+                    busy={busyId === project.id}
+                    updateAvailable={hasUpdate(project)}
+                    onInstall={() => void handleInstall(project)}
+                    onDetails={() => setSelected(project)}
+                  />
+                ))}
+              </Box>
+            )}
+          </Box>
+        </Box>
+      </Box>
+
+      <ProjectDialog
+        project={selected}
+        installed={selected ? installed[selected.id] : undefined}
+        busy={selected ? busyId === selected.id : false}
+        onClose={() => setSelected(null)}
+        onInstall={() => {
+          if (selected) void handleInstall(selected);
+        }}
+      />
+
+      <Snackbar
+        open={toast !== null}
+        autoHideDuration={4000}
+        onClose={() => setToast(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          severity={toast?.severity ?? "info"}
+          variant="filled"
+          onClose={() => setToast(null)}
+          sx={{ borderRadius: 3 }}
+        >
+          {toast?.message}
+        </Alert>
+      </Snackbar>
+    </ThemeProvider>
+  );
+}

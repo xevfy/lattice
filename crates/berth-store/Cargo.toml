@@ -1,0 +1,18 @@
+[package]
+name = "berth-store"
+description = "Local install state and per-OS paths for Berth"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+berth-core = { path = "../berth-core" }
+semver = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

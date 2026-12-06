@@ -1,0 +1,35 @@
+export type Os = "macos" | "linux" | "windows";
+export type Arch = "x86_64" | "aarch64";
+
+export interface Target {
+  os: Os;
+  arch: Arch;
+}
+
+/** Запись каталога — то, что приходит из index.json (см. berth-registry). */
+export interface IndexProject {
+  id: string;
+  name: string;
+  summary?: string;
+  latest: string;
+  manifestPath: string;
+  tags?: string[];
+  targets?: Target[];
+}
+
+export interface RegistryIndex {
+  schemaVersion: number;
+  generatedAtMs: number;
+  projects: IndexProject[];
+}
+
+/** Локальное состояние установки — позже придёт из berth-store. */
+export interface InstalledInfo {
+  version: string;
+  installedAt: number;
+  updateAvailable: boolean;
+}
+
+export type Filter = "all" | "installed" | "updates";
+
+export type Toast = { message: string; severity: "success" | "error" | "info" };
