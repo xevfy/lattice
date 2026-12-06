@@ -36,6 +36,8 @@ export function ProjectCard({
   onDetails,
 }: ProjectCardProps) {
   const platforms = project.targets ?? [];
+  // Одна плашка на ОС: цель — пара (os, arch), а архитектура видна в подсказке.
+  const systems = [...new Set(platforms.map((target) => target.os))];
 
   return (
     <Card
@@ -90,11 +92,18 @@ export function ProjectCard({
         </Stack>
 
         <Stack direction="row" spacing={0.75} sx={{ mt: 1.5, flexWrap: "wrap", gap: 0.75 }}>
-          {platforms.map((target) => (
-            <Tooltip key={`${target.os}-${target.arch}`} title={target.arch}>
-              <Chip label={osLabel(target.os)} size="small" sx={{ height: 22 }} />
-            </Tooltip>
-          ))}
+          {systems.map((os) => {
+            const arches = platforms
+              .filter((target) => target.os === os)
+              .map((target) => target.arch)
+              .join(", ");
+
+            return (
+              <Tooltip key={os} title={arches}>
+                <Chip label={osLabel(os)} size="small" sx={{ height: 22 }} />
+              </Tooltip>
+            );
+          })}
 
           {installed ? (
             <Chip
