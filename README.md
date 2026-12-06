@@ -86,7 +86,8 @@ npm run tauri dev
 
 Приложение ищет реестр в таком порядке: переменная `BERTH_REGISTRY` → `~/Projects/berth-registry` →
 встроенный демо-каталог (в UI это явно подписано). Подпись индекса проверяется, если задан
-`BERTH_PUBKEY` (base64 ed25519).
+`BERTH_PUBKEY` (base64 ed25519): переменной окружения или на этапе сборки — CI передаёт её в
+`tauri build`, и ключ попадает в бинарь.
 
 Иконки для бандла генерируются один раз: `npm run tauri icon path/to/logo.png`
 (подробности — в `apps/desktop/src-tauri/icons/README.md`).

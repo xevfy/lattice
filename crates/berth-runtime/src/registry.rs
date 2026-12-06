@@ -56,9 +56,9 @@ impl Registry {
             Source::Local(dir)
         };
 
-        let anchor = match std::env::var("BERTH_PUBKEY") {
-            Ok(raw) if !raw.trim().is_empty() => Some(PublicKey::from_base64(&raw)?),
-            _ => None,
+        let anchor = match pubkey_spec() {
+            Some(raw) => Some(PublicKey::from_base64(&raw)?),
+            None => None,
         };
 
         Ok(Self {
@@ -126,4 +126,21 @@ impl Registry {
 
         Ok(ProjectManifest::from_json(&body)?)
     }
+}
+
+/// Публичный ключ: переменная окружения важнее вшитого на этапе сборки.
+///
+/// `option_env!` позволяет CI-релизу (`BERTH_PUBKEY` в `release.yml`) запечь ключ в бинарь,
+/// а локально тот же ключ можно передать переменной окружения.
+fn pubkey_spec() -> Option<String> {
+    if let Ok(value) = std::env::var("BERTH_PUBKEY") {
+        let value = value.trim().to_owned();
+        if !value.is_empty() {
+            return Some(value);
+        }
+    }
+
+    option_env!("BERTH_PUBKEY")
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
 }
