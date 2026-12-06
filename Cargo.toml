@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "apps/cli"]
 # Tauri-приложение собирается своим таргетом и не тянет tauri-зависимости в `cargo test --workspace`.
 exclude = ["apps/desktop/src-tauri"]
 

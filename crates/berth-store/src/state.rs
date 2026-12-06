@@ -109,23 +109,34 @@ impl StateStore for MemoryStore {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub(crate) mod tests_support {
+    use berth_core::{Channel, InstallStrategy, ProjectId};
 
-    fn app(version: &str) -> InstalledApp {
+    use crate::InstalledApp;
+
+    pub fn sample_app(version: &str) -> InstalledApp {
         InstalledApp {
-            id: ProjectId::new("lyrix").unwrap(),
-            version: version.parse().unwrap(),
+            id: ProjectId::new("lyrix").unwrap_or_else(|e| panic!("{e}")),
+            version: version.parse().unwrap_or_else(|e| panic!("{e}")),
             channel: Channel::Stable,
             previous: None,
             installed_at_ms: 1_767_225_600_000,
-            install_dir: "/home/dev/.local/share/berth/apps/lyrix".into(),
+            install_dir: "/tmp/berth/lyrix".into(),
             executable: Some("lyrix".into()),
             strategy: InstallStrategy::Raw {
                 executable: Some("lyrix".into()),
             },
             pinned: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app(version: &str) -> InstalledApp {
+        tests_support::sample_app(version)
     }
 
     #[test]

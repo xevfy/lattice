@@ -24,6 +24,8 @@ interface SidebarProps {
   onTagChange: (tag: string | null) => void;
   generatedAtMs: number | null;
   demo: boolean;
+  location: string;
+  verified: boolean;
 }
 
 export function Sidebar({
@@ -35,6 +37,8 @@ export function Sidebar({
   onTagChange,
   generatedAtMs,
   demo,
+  location,
+  verified,
 }: SidebarProps) {
   return (
     <Box
@@ -117,6 +121,19 @@ export function Sidebar({
       <Box sx={{ px: 2 }}>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
           {demo ? "Демо-каталог" : "Реестр"}
+        </Typography>
+        {location ? (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            title={location}
+            sx={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          >
+            {location}
+          </Typography>
+        ) : null}
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+          {demo ? "подпись не проверяется" : verified ? "подпись проверена" : "без подписи"}
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
           {generatedAtMs ? `обновлён ${formatDate(generatedAtMs)}` : "не загружен"}

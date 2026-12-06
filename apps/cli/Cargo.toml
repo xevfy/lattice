@@ -1,0 +1,22 @@
+[package]
+name = "berth-cli"
+description = "Command line interface for the Berth launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "berth"
+path = "src/main.rs"
+
+[dependencies]
+berth-core = { path = "../../crates/berth-core" }
+berth-install = { path = "../../crates/berth-install" }
+berth-runtime = { path = "../../crates/berth-runtime" }
+berth-store = { path = "../../crates/berth-store" }
+
+[lints]
+workspace = true

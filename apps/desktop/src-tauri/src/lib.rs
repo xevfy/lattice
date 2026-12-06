@@ -5,27 +5,52 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use berth_core::RegistryIndex;
-use berth_store::{InstalledApp, MemoryStore, Paths, StateStore};
+use berth_core::{Channel, ProjectId, RegistryIndex, Target};
+use berth_runtime::{Registry, Runtime};
+use berth_store::{InstalledApp, StateStore};
 use serde::Serialize;
+use tauri::Manager as _;
 
-/// Демо-индекс, пока клиент реестра не подключён к сети (этап M1).
-/// Полноценная загрузка появится в `berth-registry` вместе с `reqwest`-транспортом.
+/// Демо-каталог: показывается, когда `BERTH_REGISTRY` не задан.
 const DEMO_INDEX: &str = include_str!("../fixtures/index.json");
 
 #[derive(Debug)]
 struct AppState {
-    paths: Result<Paths, String>,
-    store: Mutex<MemoryStore>,
+    runtime: Result<Mutex<Runtime>, String>,
+    registry: Option<String>,
 }
 
 impl AppState {
     fn new() -> Self {
         Self {
-            paths: Paths::current().map_err(|err| err.to_string()),
-            store: Mutex::new(MemoryStore::new()),
+            runtime: Runtime::open()
+                .map(Mutex::new)
+                .map_err(|err| err.to_string()),
+            registry: registry_spec(),
         }
     }
+}
+
+/// `BERTH_REGISTRY` — путь к папке реестра или HTTPS-базовый URL.
+///
+/// Если переменная не задана, ищем рабочую копию реестра рядом с домашним каталогом —
+/// удобно для локальной разработки. Иначе UI показывает демо-каталог.
+fn registry_spec() -> Option<String> {
+    if let Ok(value) = std::env::var("BERTH_REGISTRY") {
+        let value = value.trim().to_owned();
+        if !value.is_empty() {
+            return Some(value);
+        }
+    }
+
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    let home = std::path::PathBuf::from(home);
+
+    ["Projects/berth-registry", "berth-registry"]
+        .iter()
+        .map(|candidate| home.join(candidate))
+        .find(|path| path.join("index.json").is_file())
+        .map(|path| path.display().to_string())
 }
 
 /// Информация о сборке приложения для экрана «О программе».
@@ -57,46 +82,151 @@ impl From<InstalledApp> for InstalledInfo {
     }
 }
 
+/// Каталог и сведения о том, откуда он взят.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Catalog {
+    index: RegistryIndex,
+    source: &'static str,
+    location: String,
+    verified: bool,
+    warning: Option<String>,
+}
+
+fn demo_catalog(warning: Option<String>) -> Catalog {
+    let index = RegistryIndex::from_json(DEMO_INDEX).unwrap_or_else(|_| RegistryIndex {
+        schema_version: 1,
+        generated_at_ms: 0,
+        projects: Vec::new(),
+    });
+
+    Catalog {
+        index,
+        source: "demo",
+        location: "встроенная фикстура".to_owned(),
+        verified: false,
+        warning,
+    }
+}
+
 #[tauri::command]
 fn app_info(state: tauri::State<'_, AppState>) -> AppInfo {
     AppInfo {
         name: "Berth",
-        platform: berth_core::Target::current().to_string(),
+        platform: Target::current().to_string(),
         apps_dir: state
-            .paths
+            .runtime
             .as_ref()
             .ok()
-            .map(|paths| paths.apps.display().to_string()),
+            .and_then(|runtime| runtime.lock().ok())
+            .map(|runtime| runtime.paths.apps.display().to_string()),
         version: env!("CARGO_PKG_VERSION"),
     }
 }
 
-/// Каталог проектов. Пока читается из демо-фикстуры, подпись появится на этапе M1.
+/// Каталог: локальная папка реестра, HTTPS или демо-фикстура.
 #[tauri::command]
-fn registry_index() -> Result<RegistryIndex, String> {
-    RegistryIndex::from_json(DEMO_INDEX).map_err(|err| err.to_string())
+fn catalog(state: tauri::State<'_, AppState>) -> Catalog {
+    let Some(spec) = &state.registry else {
+        return demo_catalog(Some(
+            "BERTH_REGISTRY не задан — показан демо-каталог".to_owned(),
+        ));
+    };
+
+    let mut registry = match Registry::open(spec) {
+        Ok(registry) => registry,
+        Err(err) => return demo_catalog(Some(err.to_string())),
+    };
+
+    let index = match registry.index() {
+        Ok(index) => index,
+        Err(err) => return demo_catalog(Some(err.to_string())),
+    };
+
+    let warning = if registry.requires_signature() {
+        None
+    } else {
+        Some("BERTH_PUBKEY не задан: подпись реестра не проверяется".to_owned())
+    };
+
+    Catalog {
+        index: index.sorted(),
+        source: "registry",
+        location: registry.describe(),
+        verified: registry.is_verified(),
+        warning,
+    }
 }
 
 /// Установленные проекты: `id -> версия`.
 #[tauri::command]
-fn installed_projects(state: tauri::State<'_, AppState>) -> Result<BTreeMap<String, InstalledInfo>, String> {
-    let store = state.store.lock().map_err(|_| "state lock is poisoned")?;
-    Ok(store
+fn installed_projects(
+    state: tauri::State<'_, AppState>,
+) -> Result<BTreeMap<String, InstalledInfo>, String> {
+    let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
+    let runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+
+    Ok(runtime
+        .store
         .list()
         .into_iter()
         .map(|app| (app.id.to_string(), InstalledInfo::from(app)))
         .collect())
 }
 
-/// Установка проекта.
-///
-/// Осознанно не реализована: скачивание, проверка sha256 и стратегии установки — этап M2,
-/// и заглушка с «успехом» здесь была бы ложью для пользователя.
+/// Скачать, проверить sha256, распаковать и записать установку.
 #[tauri::command]
-fn install_project(id: String) -> Result<(), String> {
-    Err(format!(
-        "установка «{id}» ещё не подключена: скачивание и распаковка появятся на этапе M2"
-    ))
+async fn install_project(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    let spec = app
+        .state::<AppState>()
+        .registry
+        .clone()
+        .ok_or_else(|| {
+            "Реестр не настроен: задайте BERTH_REGISTRY — путь к папке реестра или HTTPS URL"
+                .to_owned()
+        })?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+
+        let mut registry = Registry::open(&spec).map_err(|err| err.to_string())?;
+        let index = registry.index().map_err(|err| err.to_string())?;
+        let project = index
+            .find(&id)
+            .ok_or_else(|| format!("Проект {id} не найден в реестре"))?
+            .clone();
+
+        let manifest = registry
+            .manifest(&project.manifest_path)
+            .map_err(|err| err.to_string())?;
+
+        let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
+        let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+
+        let outcome = runtime
+            .install(&manifest, Target::current(), Channel::Stable)
+            .map_err(|err| err.to_string())?;
+
+        Ok(outcome.version.to_string())
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// Запустить установленный проект.
+#[tauri::command]
+fn launch_project(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let id: ProjectId = id.parse().map_err(|err: berth_core::Error| err.to_string())?;
+
+    let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
+    let runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+
+    let mut command = runtime.command(&id).map_err(|err| err.to_string())?;
+    command
+        .spawn()
+        .map_err(|err| format!("Не удалось запустить {id}: {err}"))?;
+
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -105,9 +235,10 @@ pub fn run() {
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             app_info,
-            registry_index,
+            catalog,
             installed_projects,
-            install_project
+            install_project,
+            launch_project
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Berth");

@@ -9,24 +9,31 @@
 - [x] ADR 0001–0005
 - [x] Скелеты `berth-registry` (схемы, скрипты, CI) и `berth-docs` (Starlight)
 
-## M1 — Реестр оживает
+## M1 — Реестр оживает (частично)
 
-- [ ] `berth-registry`: `sync.mjs` реально собирает индекс из релизов GitHub (topic `berth`)
+- [x] `berth-registry`: `sync-releases.mjs` собирает манифесты из релизов GitHub (`--repo xevfy/lyrix`)
+- [x] `berth-runtime`: HTTPS-транспорт (`ureq`), чтение индекса и манифестов
+- [x] Проверка подписи индекса, если задан `BERTH_PUBKEY` (ed25519)
 - [ ] Подпись индекса в CI + публикация на GitHub Pages
-- [ ] Генерация ed25519-ключей, публичный ключ в `berth/src/keys.rs` (build-time env)
-- [ ] `berth-registry`: `reqwest`-реализация `Transport`, проверка подписи и схема-версии
+- [ ] Генерация ed25519-ключей и вшивание публичного ключа в бинарь
 
-## M2 — Установка работает (сначала CLI)
+## M2 — Установка работает (частично)
 
-- [ ] `apps/cli`: `berth list / install <id> / update / uninstall`
-- [ ] Распаковка архивов (`zip`, `tar.gz`, `tar.xz`) с защитой от path traversal
-- [ ] shim-скрипты и `.desktop`-файлы
-- [ ] `berth-store`: SQLite (rusqlite) вместо in-memory
+- [x] `apps/cli`: `berth list / show / install / installed / which / run / uninstall`
+- [x] Распаковка `zip` и `tar.gz` с защитой от path traversal
+- [x] Проверка `sha256` + размера до распаковки
+- [x] shim-скрипты в `~/.local/bin` (и `.cmd` на Windows)
+- [x] Идемпотентная переустановка и удаление; состояние в JSON
+- [ ] `native-installer` и `package-manager` стратегии (сейчас честная ошибка)
+- [ ] `tar.xz`
 - [ ] Откат на предыдущую версию
+- [ ] `berth-store`: SQLite вместо JSON
 
-## M3 — Desktop UI
+## M3 — Desktop UI (частично)
 
-- [ ] Каталог с поиском/фильтрами по тегам и ОС
+- [x] Каталог с поиском/фильтрами по тегам и ОС
+- [x] Реальные данные реестра в UI (источник и статус подписи подписаны в сайдбаре)
+- [x] Установка из UI тем же движком, что и CLI, и запуск установленного
 - [ ] Карточка проекта: версии, заметки к релизу, размер, источник
 - [ ] Прогресс скачивания, пауза, отмена
 - [ ] Настройки: канал (stable/beta), каталог установки, прокси

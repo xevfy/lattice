@@ -14,7 +14,7 @@ import { ProjectCard } from "./components/ProjectCard";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { installProject, loadCatalog } from "./lib/api";
+import { installProject, launchProject, loadCatalog } from "./lib/api";
 import { compareVersions } from "./lib/format";
 import { buildTheme, type ColorMode } from "./theme";
 import type { Filter, IndexProject, InstalledInfo, Toast } from "./types";
@@ -35,6 +35,9 @@ export default function App() {
   const [installed, setInstalled] = useState<Record<string, InstalledInfo>>({});
   const [generatedAtMs, setGeneratedAtMs] = useState<number | null>(null);
   const [demo, setDemo] = useState(false);
+  const [location, setLocation] = useState("");
+  const [verified, setVerified] = useState(false);
+  const [warning, setWarning] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -61,6 +64,9 @@ export default function App() {
       setInstalled(result.installed);
       setGeneratedAtMs(result.generatedAtMs);
       setDemo(result.source === "demo");
+      setLocation(result.location);
+      setVerified(result.verified);
+      setWarning(result.warning);
       setLoadError(null);
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : String(error));
@@ -123,12 +129,26 @@ export default function App() {
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [projects, installed, filter, tag, query, hasUpdate]);
 
+  const handleOpen = useCallback(async (project: IndexProject) => {
+    try {
+      await launchProject(project.id);
+      setToast({ message: `${project.name} запущен`, severity: "success" });
+      setSelected(null);
+    } catch (error) {
+      setToast({
+        message: `Не удалось запустить ${project.name}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        severity: "error",
+      });
+    }
+  }, []);
+
   const handleInstall = useCallback(
     async (project: IndexProject) => {
       const local = installed[project.id];
       if (local && !hasUpdate(project)) {
-        setToast({ message: `${project.name} уже установлен — открываю ${local.version}`, severity: "info" });
-        setSelected(null);
+        await handleOpen(project);
         return;
       }
 
@@ -156,7 +176,7 @@ export default function App() {
         setBusyId(null);
       }
     },
-    [installed, hasUpdate],
+    [installed, hasUpdate, handleOpen],
   );
 
   return (
@@ -182,6 +202,8 @@ export default function App() {
             onTagChange={setTag}
             generatedAtMs={generatedAtMs}
             demo={demo}
+            location={location}
+            verified={verified}
           />
 
           <Box component="main" sx={{ flex: 1, overflowY: "auto", px: 3, py: 2.5 }}>
@@ -194,8 +216,12 @@ export default function App() {
 
             {demo ? (
               <Alert severity="info" sx={{ mb: 2, borderRadius: 3 }}>
-                Демо-каталог: данные приходят из заглушки. Подключите реестр, чтобы видеть реальные
-                релизы.
+                {warning ??
+                  "Демо-каталог: данные приходят из заглушки. Задайте BERTH_REGISTRY, чтобы видеть реальные релизы."}
+              </Alert>
+            ) : warning ? (
+              <Alert severity="warning" sx={{ mb: 2, borderRadius: 3 }}>
+                {warning}
               </Alert>
             ) : null}
 

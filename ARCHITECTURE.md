@@ -12,7 +12,8 @@
 2. **Ничей код не выполняется на этапе каталога.** Скачивание, проверка и установка — отдельные
    шаги с явными границами. Стратегия установки объявлена в манифесте, а не угадывается.
 3. **Домен не знает про сеть и диск.** `berth-core` — чистые типы и валидация, покрывается тестами
-   без моков. I/O живёт в `berth-registry`, `berth-install`, `berth-store` за трейтами.
+   без моков. Сеть спрятана за трейтом `Transport` в `berth-registry`, диск — в `berth-store`,
+   а исполнение плана (HTTP, архивы, атомарный `rename`) живёт в `berth-runtime`.
 4. **Атомарность.** Установка идёт в staging-каталог, затем `rename` в целевой. Прерванная
    установка не оставляет полурабочий каталог.
 5. **Доверие явное.** Публичный ключ вшит в бинарь; индекс без валидной подписи не принимается.
@@ -63,11 +64,11 @@ GitHub releases ──(bot, cron)──> berth-registry
 | `berth-core`     | Типы, валидация `ProjectId`, выбор артефакта под target, проверка манифеста   | serde, semver, thiserror |
 | `berth-registry` | `Transport` (HTTP-абстракция), ETag-кэш, `TrustAnchor` (ed25519)             | ed25519-dalek, base64 |
 | `berth-install`  | `plan()` → шаги установки, sha256-хэшер, проверка размера/контрольной суммы   | sha2 |
-| `berth-store`    | `Paths` под каждую ОС, `StateStore` (память сейчас, SQLite потом), откат      | — |
+| `berth-store`    | `Paths` под каждую ОС, `StateStore` (JSON сейчас, SQLite потом), откат        | serde_json |
+| `berth-runtime`  | Исполнение плана: HTTPS (`ureq`), zip/tar.gz, staging → rename, shims, запуск | ureq, tar, flate2, zip |
 
 `apps/desktop/src-tauri` — тонкая обвязка: команды Tauri вызывают крейты, вся логика снаружи.
-
-Позже: `apps/cli` для `berth install <id>` на тех же крейтах (headless, для CI и серверов).
+`apps/cli` — тот же движок без GUI: `berth list / show / install / installed / which / run / uninstall`.
 
 ## Интерфейс
 

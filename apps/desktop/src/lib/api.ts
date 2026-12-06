@@ -1,6 +1,6 @@
 import type { IndexProject, InstalledInfo, RegistryIndex } from "../types";
 
-/** Демо-каталог: показывается, когда приложение запущено в браузере без Tauri. */
+/** Демо-каталог: показывается, только когда UI открыт в браузере без Tauri. */
 const demoIndex: RegistryIndex = {
   schemaVersion: 1,
   generatedAtMs: Date.UTC(2026, 0, 1),
@@ -15,19 +15,6 @@ const demoIndex: RegistryIndex = {
       targets: [{ os: "macos", arch: "aarch64" }],
     },
     {
-      id: "junkscan",
-      name: "JunkScan",
-      summary: "Поиск дубликатов и мусора на диске с безопасным предпросмотром удаления.",
-      latest: "0.9.2",
-      manifestPath: "projects/junkscan.project.json",
-      tags: ["utility", "storage"],
-      targets: [
-        { os: "macos", arch: "aarch64" },
-        { os: "linux", arch: "x86_64" },
-        { os: "windows", arch: "x86_64" },
-      ],
-    },
-    {
       id: "gitty",
       name: "Gitty",
       summary: "Лёгкий клиент для git: статус, коммиты и ветки в одной панели.",
@@ -40,42 +27,23 @@ const demoIndex: RegistryIndex = {
       ],
     },
     {
-      id: "onyx",
-      name: "Onyx",
-      summary: "Тёмная тема и типографика для markdown-заметок. Один бинарь, без зависимостей.",
-      latest: "1.0.3",
-      manifestPath: "projects/onyx.project.json",
-      tags: ["notes", "markdown"],
-      targets: [{ os: "linux", arch: "x86_64" }],
-    },
-    {
-      id: "resonance",
-      name: "Resonance",
-      summary: "Анализатор аудио: спектр, громкость по LUFS и экспорт отчёта.",
-      latest: "3.2.1",
-      manifestPath: "projects/resonance.project.json",
-      tags: ["audio", "tools"],
+      id: "ripgrep",
+      name: "ripgrep",
+      summary: "Поиск по каталогам с учётом .gitignore — быстрее и удобнее grep.",
+      latest: "16.0.0",
+      manifestPath: "projects/ripgrep.project.json",
+      tags: ["cli", "search"],
       targets: [
         { os: "macos", arch: "aarch64" },
-        { os: "macos", arch: "x86_64" },
         { os: "linux", arch: "x86_64" },
+        { os: "windows", arch: "x86_64" },
       ],
-    },
-    {
-      id: "min",
-      name: "Min",
-      summary: "Менеджер коротких ссылок и сниппетов с локальным шифрованием.",
-      latest: "0.4.0",
-      manifestPath: "projects/min.project.json",
-      tags: ["privacy", "utility"],
-      targets: [{ os: "macos", arch: "aarch64" }],
     },
   ],
 };
 
 const demoInstalled: Record<string, InstalledInfo> = {
   lyrix: { version: "1.3.9", installedAt: Date.UTC(2025, 10, 12), updateAvailable: true },
-  gitty: { version: "2.1.0", installedAt: Date.UTC(2025, 11, 20), updateAvailable: false },
 };
 
 export interface LoadResult {
@@ -83,11 +51,26 @@ export interface LoadResult {
   installed: Record<string, InstalledInfo>;
   source: "registry" | "demo";
   generatedAtMs: number;
+  /** Где лежит каталог: путь к папке, URL или фикстура. */
+  location: string;
+  /** Проверена ли подпись индекса. */
+  verified: boolean;
+  /** Почему показан демо-каталог или почему подпись не проверялась. */
+  warning: string | null;
 }
 
 export interface InstallResult {
   projectId: string;
   version: string;
+}
+
+/** Ответ команды `catalog` в Tauri. */
+interface CatalogReply {
+  index: RegistryIndex;
+  source: "registry" | "demo";
+  location: string;
+  verified: boolean;
+  warning?: string | null;
 }
 
 function inTauri(): boolean {
@@ -105,34 +88,45 @@ export async function loadCatalog(): Promise<LoadResult> {
       installed: demoInstalled,
       source: "demo",
       generatedAtMs: demoIndex.generatedAtMs,
+      location: "браузерное демо",
+      verified: false,
+      warning: "UI открыт без Tauri: показан демо-каталог",
     };
   }
 
   const { invoke } = await import("@tauri-apps/api/core");
-  const index = await invoke<RegistryIndex>("registry_index");
-  const installed = await invoke<Record<string, InstalledInfo>>("installed_projects");
+  const [catalog, installed] = await Promise.all([
+    invoke<CatalogReply>("catalog"),
+    invoke<Record<string, InstalledInfo>>("installed_projects"),
+  ]);
 
   return {
-    projects: index.projects,
+    projects: catalog.index.projects,
     installed,
-    source: "registry",
-    generatedAtMs: index.generatedAtMs,
+    source: catalog.source,
+    generatedAtMs: catalog.index.generatedAtMs,
+    location: catalog.location,
+    verified: catalog.verified,
+    warning: catalog.warning ?? null,
   };
 }
 
-/**
- * Поставить проект.
- *
- * Боевой путь: `install_project` строит план в `berth-install`, качает и проверяет sha256,
- * затем присылает прогресс событиями `install://progress`. Здесь — заглушка для демо.
- */
+/** Поставить проект: скачивание, sha256, распаковка и запись состояния — на стороне Rust. */
 export async function installProject(project: IndexProject): Promise<InstallResult> {
   if (!inTauri()) {
-    await sleep(1100);
+    await sleep(900);
     return { projectId: project.id, version: project.latest };
   }
 
   const { invoke } = await import("@tauri-apps/api/core");
-  await invoke("install_project", { id: project.id });
-  return { projectId: project.id, version: project.latest };
+  const version = await invoke<string>("install_project", { id: project.id });
+  return { projectId: project.id, version };
+}
+
+/** Запустить установленный проект. */
+export async function launchProject(id: string): Promise<void> {
+  if (!inTauri()) return;
+
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("launch_project", { id });
 }

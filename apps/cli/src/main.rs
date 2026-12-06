@@ -1,0 +1,309 @@
+//! `berth` — тонкий CLI поверх того же движка, что и у desktop-приложения.
+//!
+//! Нужен, чтобы проверять установку без GUI: скачивание, sha256, распаковку, состояние.
+
+use std::{error::Error, process::ExitCode};
+
+use berth_core::{Channel, ProjectId, Target};
+use berth_install::plan;
+use berth_runtime::{Registry, Runtime};
+use berth_store::StateStore;
+
+type CliResult = Result<(), Box<dyn Error>>;
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("berth: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> CliResult {
+    let mut args = std::env::args().skip(1);
+
+    let mut registry_spec = std::env::var("BERTH_REGISTRY").unwrap_or_else(|_| ".".to_owned());
+    let mut channel = Channel::Stable;
+    let mut target = Target::current();
+    let mut command: Option<String> = None;
+    let mut positional: Vec<String> = Vec::new();
+
+    while let Some(arg) = args.next() {
+        // Всё, что идёт после команды, — аргументы самой программы (`berth run rg --version`).
+        if command.is_some() {
+            positional.push(arg);
+            continue;
+        }
+
+        match arg.as_str() {
+            "--registry" | "-r" => registry_spec = value(&mut args, &arg)?,
+            "--channel" | "-c" => channel = parse_channel(&value(&mut args, &arg)?)?,
+            "--target" | "-t" => target = value(&mut args, &arg)?.parse()?,
+            "--help" | "-h" => {
+                print_help();
+                return Ok(());
+            }
+            "--version" | "-V" => {
+                println!("berth {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            other if other.starts_with('-') => {
+                return Err(format!("unknown flag `{other}` (see --help)").into());
+            }
+            other => command = Some(other.to_owned()),
+        }
+    }
+
+    let Some(command) = command else {
+        print_help();
+        return Ok(());
+    };
+
+    match command.as_str() {
+        "list" => list(&registry_spec),
+        "show" => show(&registry_spec, &positional, target),
+        "install" => install(&registry_spec, &positional, target, channel),
+        "installed" => installed(),
+        "which" => which(&positional),
+        "run" => run_project(&positional),
+        "uninstall" => uninstall(&positional),
+        other => Err(format!("unknown command `{other}` (see --help)").into()),
+    }
+}
+
+fn value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, Box<dyn Error>> {
+    args.next()
+        .ok_or_else(|| format!("flag `{flag}` needs a value").into())
+}
+
+fn parse_channel(raw: &str) -> Result<Channel, Box<dyn Error>> {
+    match raw {
+        "stable" => Ok(Channel::Stable),
+        "beta" => Ok(Channel::Beta),
+        "nightly" => Ok(Channel::Nightly),
+        other => Err(format!("unknown channel `{other}` (stable, beta, nightly)").into()),
+    }
+}
+
+fn open_registry(spec: &str) -> Result<Registry, Box<dyn Error>> {
+    let registry = Registry::open(spec)?;
+
+    if !registry.requires_signature() {
+        eprintln!("berth: note: BERTH_PUBKEY is not set, registry signature is not verified");
+    }
+
+    Ok(registry)
+}
+
+fn list(spec: &str) -> CliResult {
+    let mut registry = open_registry(spec)?;
+    let index = registry.index()?;
+
+    println!(
+        "registry: {}{}",
+        registry.describe(),
+        if registry.is_verified() {
+            " (signature verified)"
+        } else {
+            ""
+        }
+    );
+    println!();
+
+    if index.projects.is_empty() {
+        println!("no projects in the registry");
+        return Ok(());
+    }
+
+    for project in &index.projects {
+        let targets = project
+            .targets
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        println!(
+            "{:<20} {:<12} {:<24} {}",
+            project.id.as_str(),
+            project.latest.to_string(),
+            project.name,
+            targets
+        );
+    }
+
+    Ok(())
+}
+
+fn show(spec: &str, positional: &[String], target: Target) -> CliResult {
+    let raw_id = positional
+        .first()
+        .ok_or("usage: berth show <project>")?
+        .as_str();
+
+    let mut registry = open_registry(spec)?;
+    let index = registry.index()?;
+    let project = index
+        .find(raw_id)
+        .ok_or_else(|| format!("project `{raw_id}` is not in the registry"))?;
+
+    let manifest = registry.manifest(&project.manifest_path)?;
+
+    println!("{} — {}", manifest.name, manifest.id);
+    if let Some(summary) = &manifest.summary {
+        println!("{summary}");
+    }
+    if let Some(source) = &manifest.source {
+        println!("source: {source}");
+    }
+    println!("manifest: {}", project.manifest_path);
+    println!();
+
+    for release in &manifest.releases {
+        println!(
+            "{}  {:<8} {} artifact(s)",
+            release.version,
+            release.channel.as_str(),
+            release.artifacts.len()
+        );
+
+        if release.channel == Channel::Stable {
+            match release.artifact_for(target) {
+                Some(artifact) => println!(
+                    "  {target}: {} [{}] {} bytes",
+                    artifact.url,
+                    artifact.install.kind(),
+                    artifact.size_bytes
+                ),
+                None => println!("  {target}: no artifact"),
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn install(spec: &str, positional: &[String], target: Target, channel: Channel) -> CliResult {
+    let raw_id = positional
+        .first()
+        .ok_or("usage: berth install <project>")?
+        .as_str();
+
+    let mut registry = open_registry(spec)?;
+    let index = registry.index()?;
+    let project = index
+        .find(raw_id)
+        .ok_or_else(|| format!("project `{raw_id}` is not in the registry"))?;
+    let manifest = registry.manifest(&project.manifest_path)?;
+
+    let plan = plan(&manifest, target, channel)?;
+
+    println!("installing {} {} for {target}", plan.project, plan.version);
+    println!("  artifact: {}", plan.artifact.url);
+    println!("  size: {} bytes", plan.artifact.size_bytes);
+    println!("  sha256: {}", plan.artifact.sha256);
+    println!("  strategy: {}", plan.artifact.install);
+    println!();
+
+    let mut runtime = Runtime::open()?;
+    let outcome = runtime.install(&manifest, target, channel)?;
+
+    println!("installed {} {}", outcome.id, outcome.version);
+    println!("  dir: {}", outcome.dir.display());
+    println!("  bytes: {}", outcome.downloaded_bytes);
+    if let Some(exe) = &outcome.executable {
+        println!("  executable: {}", exe.display());
+    }
+
+    Ok(())
+}
+
+fn installed() -> CliResult {
+    let runtime = Runtime::open()?;
+    let apps = runtime.store.list();
+
+    if apps.is_empty() {
+        println!("nothing installed yet");
+        return Ok(());
+    }
+
+    for app in apps {
+        println!(
+            "{:<20} {:<12} {} -> {}",
+            app.id.as_str(),
+            app.version.to_string(),
+            app.channel.as_str(),
+            app.install_dir
+        );
+    }
+
+    Ok(())
+}
+
+fn which(positional: &[String]) -> CliResult {
+    let id = parse_id(positional, "which")?;
+    let runtime = Runtime::open()?;
+    println!("{}", runtime.executable_path(&id)?.display());
+    Ok(())
+}
+
+fn run_project(positional: &[String]) -> CliResult {
+    let id = parse_id(positional, "run")?;
+    let runtime = Runtime::open()?;
+
+    let mut command = runtime.command(&id)?;
+    command.args(&positional[1..]);
+
+    let status = command.status()?;
+    if !status.success() {
+        return Err(format!("{id} exited with {status}").into());
+    }
+
+    Ok(())
+}
+
+fn uninstall(positional: &[String]) -> CliResult {
+    let id = parse_id(positional, "uninstall")?;
+    let mut runtime = Runtime::open()?;
+    runtime.uninstall(&id)?;
+    println!("removed {id}");
+    Ok(())
+}
+
+fn parse_id(positional: &[String], command: &str) -> Result<ProjectId, Box<dyn Error>> {
+    let raw = positional
+        .first()
+        .ok_or_else(|| format!("usage: berth {command} <project>"))?;
+    Ok(raw.parse()?)
+}
+
+fn print_help() {
+    println!(
+        "\
+berth {version} — launcher for your own open-source projects
+
+USAGE:
+    berth [--registry <dir|url>] [--channel stable|beta|nightly] [--target os-arch] <command>
+
+COMMANDS:
+    list                 show projects in the registry
+    show <project>       releases and artifacts of one project
+    install <project>    download, verify, unpack and record a project
+    installed            what is already installed
+    which <project>      path to the installed executable
+    run <project> [..]   run the installed executable
+    uninstall <project>  remove a project and its shim
+
+ENVIRONMENT:
+    BERTH_REGISTRY       default registry directory or base URL
+    BERTH_PUBKEY         base64 ed25519 public key; enables signature checks
+
+EXAMPLES:
+    berth --registry ../berth-registry list
+    berth --registry ../berth-registry install lyrix
+    berth run lyrix --help",
+        version = env!("CARGO_PKG_VERSION")
+    );
+}
