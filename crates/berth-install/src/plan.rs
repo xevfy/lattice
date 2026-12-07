@@ -13,6 +13,13 @@ pub enum InstallError {
 
     #[error("artifact for {0} is not valid: {1}")]
     InvalidArtifact(Target, String),
+
+    #[error("project {id} has no release {version} for target {target}")]
+    VersionNotFound {
+        id: ProjectId,
+        version: String,
+        target: Target,
+    },
 }
 
 /// Что нужно сделать, чтобы установить проект. Шаги — данные: UI показывает их, исполнитель
@@ -75,22 +82,64 @@ pub fn plan(
         channel,
         artifact: artifact.clone(),
         release: release.clone(),
-        steps: vec![
-            PlanStep::Download {
-                url: artifact.url.clone(),
-                expected_size: artifact.size_bytes,
-            },
-            PlanStep::VerifyChecksum {
-                sha256: artifact.sha256.to_lowercase(),
-            },
-            PlanStep::PrepareStaging,
-            PlanStep::Apply {
-                strategy: artifact.install.clone(),
-            },
-            PlanStep::Activate,
-            PlanStep::Record,
-        ],
+        steps: steps_for(artifact),
     })
+}
+
+/// План установки конкретной версии — для откатов и проверки «а что там в 15.2.0».
+pub fn plan_version(
+    manifest: &ProjectManifest,
+    target: Target,
+    version: &Version,
+) -> Result<InstallPlan, InstallError> {
+    let release = manifest
+        .releases
+        .iter()
+        .find(|release| &release.version == version)
+        .ok_or_else(|| InstallError::VersionNotFound {
+            id: manifest.id.clone(),
+            version: version.to_string(),
+            target,
+        })?;
+
+    let artifact = release
+        .artifact_for(target)
+        .ok_or_else(|| InstallError::NoRelease {
+            id: manifest.id.clone(),
+            channel: release.channel,
+            target,
+        })?;
+
+    artifact
+        .validate()
+        .map_err(|err| InstallError::InvalidArtifact(target, err.to_string()))?;
+
+    Ok(InstallPlan {
+        project: manifest.id.clone(),
+        version: release.version.clone(),
+        channel: release.channel,
+        artifact: artifact.clone(),
+        release: release.clone(),
+        steps: steps_for(artifact),
+    })
+}
+
+fn steps_for(artifact: &Artifact) -> Vec<PlanStep> {
+    vec![
+        PlanStep::Download {
+            url: artifact.url.clone(),
+            expected_size: artifact.size_bytes,
+        },
+        PlanStep::VerifyChecksum {
+            sha256: artifact.sha256.to_lowercase(),
+        },
+        PlanStep::PrepareStaging,
+        PlanStep::Apply {
+            strategy: artifact.install.clone(),
+        },
+        PlanStep::Activate,
+        PlanStep::Record,
+    ]
 }
 
 #[cfg(test)]
@@ -126,6 +175,29 @@ mod tests {
             PlanStep::Apply {
                 strategy: InstallStrategy::Portable { .. }
             }
+        ));
+    }
+
+    #[test]
+    fn plans_exact_version() {
+        let target = Target::new(Os::Macos, Arch::Aarch64);
+        let version = Version::parse("2.0.0-beta.1").unwrap_or_else(|e| panic!("{e}"));
+
+        let plan = plan_version(&manifest(), target, &version).unwrap_or_else(|e| panic!("{e}"));
+
+        assert_eq!(plan.version, version);
+        assert_eq!(plan.channel, Channel::Beta);
+        assert_eq!(plan.steps.len(), 6);
+    }
+
+    #[test]
+    fn reports_missing_version() {
+        let target = Target::new(Os::Macos, Arch::Aarch64);
+        let version = Version::new(9, 9, 9);
+
+        assert!(matches!(
+            plan_version(&manifest(), target, &version),
+            Err(InstallError::VersionNotFound { .. })
         ));
     }
 

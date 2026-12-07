@@ -14,10 +14,10 @@ import { ProjectCard } from "./components/ProjectCard";
 import { ProjectDialog } from "./components/ProjectDialog";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { installProject, launchProject, loadCatalog } from "./lib/api";
+import { installProject, launchProject, loadCatalog, onInstallProgress, rollbackProject } from "./lib/api";
 import { compareVersions } from "./lib/format";
 import { buildTheme, type ColorMode } from "./theme";
-import type { Filter, IndexProject, InstalledInfo, Toast } from "./types";
+import type { Filter, IndexProject, InstallProgress, InstalledInfo, Toast } from "./types";
 
 const MODE_KEY = "berth.theme";
 
@@ -49,7 +49,43 @@ export default function App() {
 
   const [selected, setSelected] = useState<IndexProject | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Record<string, InstallProgress>>({});
   const [toast, setToast] = useState<Toast | null>(null);
+
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    let cancelled = false;
+
+    void onInstallProgress((update) => {
+      setProgress((current) => ({ ...current, [update.projectId]: update }));
+    })
+      .then((stop) => {
+        if (cancelled) stop();
+        else unsubscribe = stop;
+      })
+      .catch((error: unknown) => {
+        setToast({
+          message: `Прогресс установки недоступен: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          severity: "error",
+        });
+      });
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, []);
+
+  const clearProgress = useCallback((id: string) => {
+    setProgress((current) => {
+      if (!(id in current)) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }, []);
 
   const refresh = useCallback(async (initial = false) => {
     if (initial) {
@@ -153,6 +189,7 @@ export default function App() {
       }
 
       setBusyId(project.id);
+      clearProgress(project.id);
       try {
         const result = await installProject(project);
         setInstalled((current) => ({
@@ -174,9 +211,31 @@ export default function App() {
         });
       } finally {
         setBusyId(null);
+        clearProgress(project.id);
       }
     },
-    [installed, hasUpdate, handleOpen],
+    [installed, hasUpdate, handleOpen, clearProgress],
+  );
+
+  const handleRollback = useCallback(
+    async (project: IndexProject) => {
+      setBusyId(project.id);
+      try {
+        const version = await rollbackProject(project.id);
+        setToast({ message: `${project.name}: откат до ${version}`, severity: "success" });
+        await refresh(false);
+      } catch (error) {
+        setToast({
+          message: `Не удалось откатить ${project.name}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          severity: "error",
+        });
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [refresh],
   );
 
   return (
@@ -273,6 +332,7 @@ export default function App() {
                     key={project.id}
                     project={project}
                     installed={installed[project.id]}
+                    progress={progress[project.id]}
                     busy={busyId === project.id}
                     updateAvailable={hasUpdate(project)}
                     onInstall={() => void handleInstall(project)}
@@ -288,10 +348,14 @@ export default function App() {
       <ProjectDialog
         project={selected}
         installed={selected ? installed[selected.id] : undefined}
+        progress={selected ? progress[selected.id] : undefined}
         busy={selected ? busyId === selected.id : false}
         onClose={() => setSelected(null)}
         onInstall={() => {
           if (selected) void handleInstall(selected);
+        }}
+        onRollback={() => {
+          if (selected) void handleRollback(selected);
         }}
       />
 

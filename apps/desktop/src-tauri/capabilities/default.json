@@ -3,5 +3,10 @@
   "identifier": "default",
   "description": "Базовые права главного окна: только core-команды, без доступа к ФС и shell.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

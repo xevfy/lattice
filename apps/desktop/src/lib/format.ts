@@ -1,4 +1,4 @@
-import type { Os } from "../types";
+import type { InstallProgress, InstallStage, Os } from "../types";
 
 /** Человекочитаемое имя платформы. */
 export function osLabel(os: Os): string {
@@ -47,10 +47,31 @@ export function formatDate(ms: number): string {
   });
 }
 
-/** Инициалы для аватара проекта. */
-export function initials(name: string): string {
+/** Инициалы для аватара проекта. */export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
   if (parts.length === 1) return (parts[0] ?? "?").slice(0, 2).toUpperCase();
   return `${(parts[0] ?? "").charAt(0)}${(parts[1] ?? "").charAt(0)}`.toUpperCase();
+}
+
+/** Подпись этапа установки для человека. */
+export function stageLabel(stage: InstallStage): string {
+  switch (stage) {
+    case "downloading":
+      return "Скачивание…";
+    case "verifying":
+      return "Проверка sha256…";
+    case "unpacking":
+      return "Распаковка…";
+    case "activating":
+      return "Активация версии…";
+    case "recording":
+      return "Запись состояния…";
+  }
+}
+
+/** Процент скачивания, если сервер сообщил размер. */
+export function stagePercent(progress: InstallProgress): number | null {
+  if (progress.stage !== "downloading" || !progress.total) return null;
+  return Math.min(100, Math.round((progress.received / progress.total) * 100));
 }

@@ -36,6 +36,12 @@ pub enum RuntimeError {
     #[error("strategy `{0}` is not implemented yet")]
     UnsupportedStrategy(String),
 
+    #[error("project {id} has no previous version to roll back to")]
+    RollbackUnavailable { id: ProjectId },
+
+    #[error("failed to launch {path}: {message}")]
+    LaunchFailed { path: String, message: String },
+
     #[error("project {0} is not installed")]
     NotInstalled(ProjectId),
 

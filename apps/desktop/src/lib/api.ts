@@ -1,4 +1,4 @@
-import type { IndexProject, InstalledInfo, RegistryIndex } from "../types";
+import type { IndexProject, InstallProgress, InstalledInfo, RegistryIndex } from "../types";
 
 /** Демо-каталог: показывается, только когда UI открыт в браузере без Tauri. */
 const demoIndex: RegistryIndex = {
@@ -129,4 +129,22 @@ export async function launchProject(id: string): Promise<void> {
 
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("launch_project", { id });
+}
+
+/** Подписаться на прогресс установки; возвращает функцию отписки. */
+export async function onInstallProgress(
+  handler: (progress: InstallProgress) => void,
+): Promise<() => void> {
+  if (!inTauri()) return () => {};
+
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<InstallProgress>("install://progress", (event) => handler(event.payload));
+}
+
+/** Вернуть установленный проект на предыдущую версию; возвращает новую версию. */
+export async function rollbackProject(id: string): Promise<string> {
+  if (!inTauri()) return "";
+
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<string>("rollback_project", { id });
 }

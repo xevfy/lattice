@@ -17,6 +17,7 @@ berth-core = { path = "../../crates/berth-core" }
 berth-install = { path = "../../crates/berth-install" }
 berth-runtime = { path = "../../crates/berth-runtime" }
 berth-store = { path = "../../crates/berth-store" }
+semver = { workspace = true }
 
 [lints]
 workspace = true

@@ -9,7 +9,7 @@ use berth_core::{Channel, ProjectId, RegistryIndex, Target};
 use berth_runtime::{Registry, Runtime};
 use berth_store::{InstalledApp, StateStore};
 use serde::Serialize;
-use tauri::Manager as _;
+use tauri::{Emitter as _, Manager as _};
 
 /// Демо-каталог: показывается, когда `BERTH_REGISTRY` не задан.
 const DEMO_INDEX: &str = include_str!("../fixtures/index.json");
@@ -63,6 +63,16 @@ struct AppInfo {
     apps_dir: Option<String>,
 }
 
+/// Событие прогресса установки для UI.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InstallProgressEvent {
+    project_id: String,
+    stage: &'static str,
+    received: u64,
+    total: Option<u64>,
+}
+
 /// Запись об установке в форме, которую ждёт UI.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +80,7 @@ struct InstalledInfo {
     version: String,
     installed_at: i64,
     update_available: bool,
+    previous: Option<String>,
 }
 
 impl From<InstalledApp> for InstalledInfo {
@@ -78,6 +89,7 @@ impl From<InstalledApp> for InstalledInfo {
             version: app.version.to_string(),
             installed_at: app.installed_at_ms,
             update_available: false,
+            previous: app.previous.map(|version| version.to_string()),
         }
     }
 }
@@ -164,7 +176,8 @@ fn installed_projects(
     state: tauri::State<'_, AppState>,
 ) -> Result<BTreeMap<String, InstalledInfo>, String> {
     let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
-    let runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+    let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+    runtime.reload().map_err(|err| err.to_string())?;
 
     Ok(runtime
         .store
@@ -202,9 +215,30 @@ async fn install_project(app: tauri::AppHandle, id: String) -> Result<String, St
 
         let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
         let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+        runtime.reload().map_err(|err| err.to_string())?;
+
+        let emitter = app.clone();
+        let project_id = id.clone();
 
         let outcome = runtime
-            .install(&manifest, Target::current(), Channel::Stable)
+            .install_with_progress(
+                &manifest,
+                Target::current(),
+                Channel::Stable,
+                &mut |progress| {
+                    if let Err(err) = emitter.emit(
+                        "install://progress",
+                        InstallProgressEvent {
+                            project_id: project_id.clone(),
+                            stage: progress.stage.as_str(),
+                            received: progress.received,
+                            total: progress.total,
+                        },
+                    ) {
+                        eprintln!("berth: failed to emit install progress: {err}");
+                    }
+                },
+            )
             .map_err(|err| err.to_string())?;
 
         Ok(outcome.version.to_string())
@@ -213,20 +247,29 @@ async fn install_project(app: tauri::AppHandle, id: String) -> Result<String, St
     .map_err(|err| err.to_string())?
 }
 
-/// Запустить установленный проект.
+/// Открыть установленный проект: `.app` — как приложение, консольный бинарник — в терминале.
 #[tauri::command]
 fn launch_project(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
     let id: ProjectId = id.parse().map_err(|err: berth_core::Error| err.to_string())?;
 
     let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
-    let runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+    let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+    runtime.reload().map_err(|err| err.to_string())?;
 
-    let mut command = runtime.command(&id).map_err(|err| err.to_string())?;
-    command
-        .spawn()
-        .map_err(|err| format!("Не удалось запустить {id}: {err}"))?;
+    runtime.launch(&id).map_err(|err| err.to_string())
+}
 
-    Ok(())
+/// Вернуть проект на предыдущую версию.
+#[tauri::command]
+fn rollback_project(state: tauri::State<'_, AppState>, id: String) -> Result<String, String> {
+    let id: ProjectId = id.parse().map_err(|err: berth_core::Error| err.to_string())?;
+
+    let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
+    let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+    runtime.reload().map_err(|err| err.to_string())?;
+
+    let outcome = runtime.rollback(&id).map_err(|err| err.to_string())?;
+    Ok(outcome.version.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -238,7 +281,8 @@ pub fn run() {
             catalog,
             installed_projects,
             install_project,
-            launch_project
+            launch_project,
+            rollback_project
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Berth");

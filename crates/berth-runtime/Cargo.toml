@@ -14,6 +14,7 @@ berth-install = { path = "../berth-install" }
 berth-registry = { path = "../berth-registry" }
 berth-store = { path = "../berth-store" }
 flate2 = "1"
+lzma-rs = "0.3"
 semver = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

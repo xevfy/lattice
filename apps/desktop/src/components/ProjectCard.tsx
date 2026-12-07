@@ -10,17 +10,19 @@ import {
   CardContent,
   Chip,
   CircularProgress,
+  LinearProgress,
   Stack,
   Tooltip,
   Typography,
 } from "@mui/material";
 
-import { initials, osLabel } from "../lib/format";
-import type { IndexProject, InstalledInfo } from "../types";
+import { initials, osLabel, stageLabel, stagePercent } from "../lib/format";
+import type { IndexProject, InstallProgress, InstalledInfo } from "../types";
 
 interface ProjectCardProps {
   project: IndexProject;
   installed?: InstalledInfo;
+  progress?: InstallProgress;
   busy: boolean;
   updateAvailable: boolean;
   onInstall: () => void;
@@ -30,6 +32,7 @@ interface ProjectCardProps {
 export function ProjectCard({
   project,
   installed,
+  progress,
   busy,
   updateAvailable,
   onInstall,
@@ -38,6 +41,7 @@ export function ProjectCard({
   const platforms = project.targets ?? [];
   // Одна плашка на ОС: цель — пара (os, arch), а архитектура видна в подсказке.
   const systems = [...new Set(platforms.map((target) => target.os))];
+  const percent = progress ? stagePercent(progress) : null;
 
   return (
     <Card
@@ -147,6 +151,20 @@ export function ProjectCard({
           Подробнее
         </Button>
       </CardActions>
+
+      {busy ? (
+        <Box sx={{ px: 2, pb: 1.75, pt: 0 }}>
+          <LinearProgress
+            variant={percent === null ? "indeterminate" : "determinate"}
+            value={percent ?? undefined}
+            sx={{ height: 6, borderRadius: 3 }}
+          />
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
+            {progress ? stageLabel(progress.stage) : "Скачивание…"}
+            {percent !== null ? ` ${percent}%` : ""}
+          </Typography>
+        </Box>
+      ) : null}
     </Card>
   );
 }

@@ -16,4 +16,6 @@ pub use archive::extract_archive;
 pub use error::RuntimeError;
 pub use http::HttpTransport;
 pub use registry::{Registry, Source};
-pub use runtime::{InstallOutcome, Runtime, find_executable};
+pub use runtime::{
+    InstallOutcome, InstallProgress, InstallStage, Runtime, find_executable, needs_update,
+};

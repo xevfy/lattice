@@ -8,4 +8,4 @@ pub mod plan;
 
 pub use hash::{Sha256Hasher, VerifyError, verify_bytes};
 pub use path::{PathError, safe_relative_path};
-pub use plan::{InstallError, InstallPlan, PlanStep, plan};
+pub use plan::{InstallError, InstallPlan, PlanStep, plan, plan_version};

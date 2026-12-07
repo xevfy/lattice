@@ -1,5 +1,7 @@
 //! Тонкая обёртка над HTTP-клиентом: ровно то, что нужно реестру и загрузчику.
 
+use std::io::Read;
+
 use crate::error::RuntimeError;
 
 /// Потолок на размер одного файла, чтобы не съесть память на случайной ссылке.
@@ -67,6 +69,49 @@ pub fn get(url: &str) -> Result<Vec<u8>, RuntimeError> {
     match ureq::get(url).call() {
         Ok(response) if (200..300).contains(&response.status().as_u16()) => {
             body_of(response).map(|reply| reply.body)
+        }
+        Ok(response) => Err(RuntimeError::Http {
+            url: url.to_owned(),
+            status: response.status().as_u16(),
+        }),
+        Err(err) => Err(map_err(url, err)),
+    }
+}
+
+/// GET с прогрессом: отдаёт (сколько получено, сколько обещано) по мере чтения.
+pub fn download(
+    url: &str,
+    mut on_progress: impl FnMut(u64, Option<u64>),
+) -> Result<Vec<u8>, RuntimeError> {
+    match ureq::get(url).call() {
+        Ok(response) if (200..300).contains(&response.status().as_u16()) => {
+            let total = response.body().content_length();
+            let body = response.into_body();
+            let mut reader = body.into_reader();
+
+            let mut out = Vec::with_capacity(total.unwrap_or(0).min(MAX_BYTES) as usize);
+            let mut chunk = vec![0u8; 64 * 1024];
+
+            loop {
+                let read = reader
+                    .read(&mut chunk)
+                    .map_err(|err| RuntimeError::Network(err.to_string()))?;
+                if read == 0 {
+                    break;
+                }
+
+                out.extend_from_slice(&chunk[..read]);
+
+                if out.len() as u64 > MAX_BYTES {
+                    return Err(RuntimeError::Network(
+                        "artifact is larger than the limit".to_owned(),
+                    ));
+                }
+
+                on_progress(out.len() as u64, total);
+            }
+
+            Ok(out)
         }
         Ok(response) => Err(RuntimeError::Http {
             url: url.to_owned(),

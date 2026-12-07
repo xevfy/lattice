@@ -9,29 +9,35 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  LinearProgress,
   Stack,
   Typography,
 } from "@mui/material";
 
-import { formatDate, osLabel } from "../lib/format";
-import type { IndexProject, InstalledInfo } from "../types";
+import { formatDate, osLabel, stageLabel, stagePercent } from "../lib/format";
+import type { IndexProject, InstallProgress, InstalledInfo } from "../types";
 
 interface ProjectDialogProps {
   project: IndexProject | null;
   installed?: InstalledInfo;
+  progress?: InstallProgress;
   busy: boolean;
   onClose: () => void;
   onInstall: () => void;
+  onRollback: () => void;
 }
 
 export function ProjectDialog({
   project,
   installed,
+  progress,
   busy,
   onClose,
   onInstall,
+  onRollback,
 }: ProjectDialogProps) {
   const open = project !== null;
+  const percent = progress ? stagePercent(progress) : null;
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
@@ -50,6 +56,14 @@ export function ProjectDialog({
                   label={`установлено: ${installed.version}`}
                   size="small"
                   variant="outlined"
+                />
+              ) : null}
+              {installed?.previous ? (
+                <Chip
+                  label={`откат: ${installed.previous}`}
+                  size="small"
+                  variant="outlined"
+                  color="warning"
                 />
               ) : null}
               {(project.tags ?? []).map((tag) => (
@@ -99,6 +113,11 @@ export function ProjectDialog({
 
           <DialogActions sx={{ px: 3, py: 2 }}>
             <Button onClick={onClose}>Закрыть</Button>
+            {installed?.previous ? (
+              <Button disabled={busy} onClick={onRollback}>
+                Откатить до {installed.previous}
+              </Button>
+            ) : null}
             <Button
               variant="contained"
               disabled={busy}
@@ -108,6 +127,20 @@ export function ProjectDialog({
               {busy ? "Установка…" : installed ? "Открыть" : "Установить"}
             </Button>
           </DialogActions>
+
+          {busy ? (
+            <Box sx={{ px: 3, pb: 2, pt: 0 }}>
+              <LinearProgress
+                variant={percent === null ? "indeterminate" : "determinate"}
+                value={percent ?? undefined}
+                sx={{ height: 6, borderRadius: 3 }}
+              />
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
+                {progress ? stageLabel(progress.stage) : "Скачивание…"}
+                {percent !== null ? ` ${percent}%` : ""}
+              </Typography>
+            </Box>
+          ) : null}
         </>
       ) : null}
     </Dialog>

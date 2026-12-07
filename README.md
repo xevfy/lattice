@@ -18,11 +18,20 @@ cargo run -p berth-cli -- --registry ../berth-registry list
 # установка: скачивание, проверка sha256, распаковка в ~/Applications/Berth, shim в ~/.local/bin
 cargo run -p berth-cli -- --registry ../berth-registry install ripgrep
 
+# конкретная версия, обновления и откат
+cargo run -p berth-cli -- install ripgrep --version 15.2.0
+cargo run -p berth-cli -- update            # все установленные, или `update <id>`
+cargo run -p berth-cli -- rollback ripgrep  # и обратно — повторным вызовом
+
 # запуск, состояние, удаление
 cargo run -p berth-cli -- run ripgrep --version
 cargo run -p berth-cli -- installed
 cargo run -p berth-cli -- uninstall ripgrep
 ```
+
+Поддержаны архивы `zip`, `tar.gz` и `tar.xz`, одиночные бинарники (`raw`) и стратегия
+`portable`. Установка в UI показывает этапы (скачивание с процентом, проверка, распаковка,
+активация) и умеет откатываться на предыдущую версию из диалога проекта.
 
 В реестре лежит `ripgrep` как настоящий пример: артефакты GitHub Releases, реальные `sha256` и
 размеры. Демо-проекты (`lyrix`, `gitty`) показывают формат, но их артефакты — заглушки.

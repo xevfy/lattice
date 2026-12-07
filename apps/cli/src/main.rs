@@ -5,7 +5,7 @@
 use std::{error::Error, process::ExitCode};
 
 use berth_core::{Channel, ProjectId, Target};
-use berth_install::plan;
+use berth_install::{plan, plan_version};
 use berth_runtime::{Registry, Runtime};
 use berth_store::StateStore;
 
@@ -65,6 +65,8 @@ fn run() -> CliResult {
         "list" => list(&registry_spec),
         "show" => show(&registry_spec, &positional, target),
         "install" => install(&registry_spec, &positional, target, channel),
+        "update" => update(&registry_spec, &positional, target),
+        "rollback" => rollback(&positional),
         "installed" => installed(),
         "which" => which(&positional),
         "run" => run_project(&positional),
@@ -186,10 +188,7 @@ fn show(spec: &str, positional: &[String], target: Target) -> CliResult {
 }
 
 fn install(spec: &str, positional: &[String], target: Target, channel: Channel) -> CliResult {
-    let raw_id = positional
-        .first()
-        .ok_or("usage: berth install <project>")?
-        .as_str();
+    let (raw_id, version) = parse_install_args(positional)?;
 
     let mut registry = open_registry(spec)?;
     let index = registry.index()?;
@@ -198,7 +197,10 @@ fn install(spec: &str, positional: &[String], target: Target, channel: Channel) 
         .ok_or_else(|| format!("project `{raw_id}` is not in the registry"))?;
     let manifest = registry.manifest(&project.manifest_path)?;
 
-    let plan = plan(&manifest, target, channel)?;
+    let plan = match &version {
+        Some(version) => plan_version(&manifest, target, version)?,
+        None => plan(&manifest, target, channel)?,
+    };
 
     println!("installing {} {} for {target}", plan.project, plan.version);
     println!("  artifact: {}", plan.artifact.url);
@@ -208,7 +210,15 @@ fn install(spec: &str, positional: &[String], target: Target, channel: Channel) 
     println!();
 
     let mut runtime = Runtime::open()?;
-    let outcome = runtime.install(&manifest, target, channel)?;
+    let outcome = match &version {
+        Some(version) => runtime.install_version_with_progress(
+            &manifest,
+            target,
+            version,
+            &mut stage_logger(),
+        )?,
+        None => runtime.install_with_progress(&manifest, target, channel, &mut stage_logger())?,
+    };
 
     println!("installed {} {}", outcome.id, outcome.version);
     println!("  dir: {}", outcome.dir.display());
@@ -216,6 +226,83 @@ fn install(spec: &str, positional: &[String], target: Target, channel: Channel) 
     if let Some(exe) = &outcome.executable {
         println!("  executable: {}", exe.display());
     }
+
+    Ok(())
+}
+
+/// Печать этапов установки по одному разу: не спамим проценты в терминал.
+fn stage_logger() -> impl FnMut(berth_runtime::InstallProgress) {
+    let mut last: Option<&'static str> = None;
+
+    move |progress| {
+        let stage = progress.stage.as_str();
+        if last != Some(stage) {
+            last = Some(stage);
+            eprintln!("  {stage}");
+        }
+    }
+}
+
+fn update(spec: &str, positional: &[String], target: Target) -> CliResult {
+    let mut registry = open_registry(spec)?;
+    let index = registry.index()?;
+    let mut runtime = Runtime::open()?;
+
+    let ids: Vec<String> = if positional.is_empty() {
+        runtime
+            .store
+            .list()
+            .into_iter()
+            .map(|app| app.id.to_string())
+            .collect()
+    } else {
+        positional.to_vec()
+    };
+
+    if ids.is_empty() {
+        println!("nothing installed yet");
+        return Ok(());
+    }
+
+    let mut failures = 0;
+
+    for raw in ids {
+        let Some(project) = index.find(&raw) else {
+            eprintln!("{raw}: not in the registry");
+            failures += 1;
+            continue;
+        };
+
+        let manifest = registry.manifest(&project.manifest_path)?;
+
+        match runtime.update(&manifest, target) {
+            Ok(Some(outcome)) => {
+                println!("{} → {}", outcome.id, outcome.version);
+            }
+            Ok(None) => {
+                println!("{}: already up to date", manifest.id);
+            }
+            Err(err) => {
+                eprintln!("{}: {err}", manifest.id);
+                failures += 1;
+            }
+        }
+    }
+
+    if failures > 0 {
+        return Err(format!("{failures} update(s) failed").into());
+    }
+
+    Ok(())
+}
+
+fn rollback(positional: &[String]) -> CliResult {
+    let id = parse_id(positional, "rollback")?;
+    let mut runtime = Runtime::open()?;
+    let outcome = runtime.rollback(&id)?;
+
+    println!("rolled back {} to {}", outcome.id, outcome.version);
+    println!("  dir: {}", outcome.dir.display());
 
     Ok(())
 }
@@ -279,6 +366,30 @@ fn parse_id(positional: &[String], command: &str) -> Result<ProjectId, Box<dyn E
     Ok(raw.parse()?)
 }
 
+fn parse_install_args(
+    positional: &[String],
+) -> Result<(&str, Option<semver::Version>), Box<dyn Error>> {
+    let id = positional
+        .first()
+        .ok_or("usage: berth install <project> [--version <version>]")?;
+
+    let mut version = None;
+    let mut index = 1;
+
+    while index < positional.len() {
+        match positional[index].as_str() {
+            "--version" => {
+                let raw = positional.get(index + 1).ok_or("--version needs a value")?;
+                version = Some(raw.parse()?);
+                index += 2;
+            }
+            other => return Err(format!("unexpected argument `{other}`").into()),
+        }
+    }
+
+    Ok((id.as_str(), version))
+}
+
 fn print_help() {
     println!(
         "\
@@ -291,6 +402,8 @@ COMMANDS:
     list                 show projects in the registry
     show <project>       releases and artifacts of one project
     install <project>    download, verify, unpack and record a project
+    update [<project>..] update installed projects (all when no arguments)
+    rollback <project>   switch back to the previous version (and forward again)
     installed            what is already installed
     which <project>      path to the installed executable
     run <project> [..]   run the installed executable
@@ -303,6 +416,8 @@ ENVIRONMENT:
 EXAMPLES:
     berth --registry ../berth-registry list
     berth --registry ../berth-registry install lyrix
+    berth update
+    berth rollback lyrix
     berth run lyrix --help",
         version = env!("CARGO_PKG_VERSION")
     );
