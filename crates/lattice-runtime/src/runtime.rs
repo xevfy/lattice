@@ -1346,7 +1346,12 @@ mod tests {
             Some("2.0.0")
         );
 
-        let shim = fs::read_to_string(paths.bin.join("demo")).unwrap_or_else(|e| panic!("{e}"));
+        #[cfg(windows)]
+        let shim_path = paths.bin.join("demo.cmd");
+        #[cfg(not(windows))]
+        let shim_path = paths.bin.join("demo");
+
+        let shim = fs::read_to_string(shim_path).unwrap_or_else(|e| panic!("{e}"));
         assert!(
             shim.contains("1.0.0"),
             "shim must point to the rolled-back version: {shim}"
