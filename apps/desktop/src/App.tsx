@@ -400,6 +400,25 @@ export default function App() {
                   <Skeleton key={key} variant="rounded" height={188} />
                 ))}
               </Box>
+            ) : projects.length === 0 ? (
+              <Box
+                sx={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: 1.5,
+                  py: 10,
+                  color: "text.secondary",
+                }}
+              >
+                <SearchOffIcon sx={{ fontSize: 48 }} />
+                <Typography variant="subtitle1" color="text.primary">
+                  Каталог пуст
+                </Typography>
+                <Typography variant="body2">
+                  Добавьте манифест в реестр и пересоберите index.json.
+                </Typography>
+              </Box>
             ) : visible.length === 0 ? (
               <Box
                 sx={{
