@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    berth_desktop_lib::run();
+    lattice_desktop_lib::run();
 }

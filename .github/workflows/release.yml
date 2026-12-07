@@ -54,7 +54,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Публичный ключ реестра компилируется в бинарь: без него индекс не проверить.
-          BERTH_PUBKEY: ${{ vars.BERTH_PUBKEY }}
+          LATTICE_PUBKEY: ${{ vars.LATTICE_PUBKEY }}
           # Подпись и нотаризация (этап M4). Значения появятся, когда будут сертификаты.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -67,6 +67,6 @@ jobs:
           projectPath: apps/desktop
           args: --target ${{ matrix.target }}
           tagName: ${{ github.ref_name }}
-          releaseName: "Berth ${{ github.ref_name }}"
+          releaseName: "Lattice ${{ github.ref_name }}"
           releaseDraft: true
           prerelease: false

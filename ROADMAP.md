@@ -2,26 +2,26 @@
 
 ## M0 — Скелет (готово)
 
-- [x] Workspace крейтов: `berth-core`, `berth-registry`, `berth-install`, `berth-store`
+- [x] Workspace крейтов: `lattice-core`, `lattice-registry`, `lattice-install`, `lattice-store`
 - [x] Модель манифеста/индекса + валидация (`ProjectId`, `sha256`, каналы, стратегии)
 - [x] План установки и проверка артефакта (чистая логика + тесты)
 - [x] Заготовка Tauri v2 + React/Vite
 - [x] ADR 0001–0005
-- [x] Скелеты `berth-registry` (схемы, скрипты, CI) и `berth-docs` (Starlight)
+- [x] Скелеты `lattice-registry` (схемы, скрипты, CI) и `lattice-docs` (Starlight)
 
 ## M1 — Реестр оживает (частично)
 
-- [x] `berth-registry`: `sync-releases.mjs` собирает манифесты из релизов GitHub (`--repo xevfy/lyrix`)
-- [x] `berth-runtime`: HTTPS-транспорт (`ureq`), чтение индекса и манифестов
-- [x] Проверка подписи индекса через `BERTH_PUBKEY` (ed25519): переменная окружения или сборка
+- [x] `lattice-registry`: `sync-releases.mjs` собирает манифесты из релизов GitHub (`--repo xevfy/lyrix`)
+- [x] `lattice-runtime`: HTTPS-транспорт (`ureq`), чтение индекса и манифестов
+- [x] Проверка подписи индекса через `LATTICE_PUBKEY` (ed25519): переменная окружения или сборка
 - [x] Пара ключей сгенерирована, индекс подписан (`.keys/` в `.gitignore`, публичный ключ в репозитории)
 - [ ] Подпись индекса в CI + публикация на GitHub Pages
 - [x] Подписи артефактов: `npm run sign-artifacts` / `verify-artifacts`, проверка в движке
-- [ ] Приватный ключ → `BERTH_SIGNING_KEY` в GitHub Secrets, публичный → `vars.BERTH_PUBKEY`
+- [ ] Приватный ключ → `LATTICE_SIGNING_KEY` в GitHub Secrets, публичный → `vars.LATTICE_PUBKEY`
 
 ## M2 — Установка работает (частично)
 
-- [x] `apps/cli`: `berth list / show / install / update / rollback / installed / which / run / uninstall`
+- [x] `apps/cli`: `lattice list / show / install / update / rollback / installed / which / run / uninstall`
 - [x] Распаковка `zip`, `tar.gz` и `tar.xz` с защитой от path traversal
 - [x] Проверка `sha256` + размера до распаковки
 - [x] shim-скрипты в `~/.local/bin` (и `.cmd` на Windows)
@@ -30,7 +30,7 @@
 - [x] `update`: обновление одного проекта или всех установленных
 - [x] `package-manager`: `brew`/`winget`/`scoop`/`apt`/`dnf`/`pacman` без shell
 - [x] `native-installer`: `.pkg`/`msi`/`exe`/`deb`/`rpm` через системный установщик
-- [x] `berth-store`: SQLite (`installed.db`) с миграцией старого JSON
+- [x] `lattice-store`: SQLite (`installed.db`) с миграцией старого JSON
 - [x] Отмена установки по флагу и последовательная очередь в UI
 
 ## M3 — Desktop UI (частично)

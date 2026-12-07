@@ -37,8 +37,8 @@ import type {
   Toast,
 } from "./types";
 
-const MODE_KEY = "berth.theme";
-const CHANNEL_KEY = "berth.channel";
+const MODE_KEY = "lattice.theme";
+const CHANNEL_KEY = "lattice.channel";
 
 function readMode(): ColorMode {
   const stored = localStorage.getItem(MODE_KEY);
@@ -58,7 +58,7 @@ export default function App() {
   const [projects, setProjects] = useState<IndexProject[]>([]);
   const [installed, setInstalled] = useState<Record<string, InstalledInfo>>({});
   const [generatedAtMs, setGeneratedAtMs] = useState<number | null>(null);
-  const [demo, setDemo] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [location, setLocation] = useState("");
   const [verified, setVerified] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
@@ -128,7 +128,7 @@ export default function App() {
       setProjects(result.projects);
       setInstalled(result.installed);
       setGeneratedAtMs(result.generatedAtMs);
-      setDemo(result.source === "demo");
+      setMissing(result.source === "unconfigured");
       setLocation(result.location);
       setVerified(result.verified);
       setWarning(result.warning);
@@ -358,7 +358,7 @@ export default function App() {
             activeTag={tag}
             onTagChange={setTag}
             generatedAtMs={generatedAtMs}
-            demo={demo}
+            missing={missing}
             location={location}
             verified={verified}
           />
@@ -371,10 +371,10 @@ export default function App() {
               </Typography>
             </Stack>
 
-            {demo ? (
+            {missing ? (
               <Alert severity="info" sx={{ mb: 2, borderRadius: 3 }}>
                 {warning ??
-                  "Демо-каталог: данные приходят из заглушки. Задайте BERTH_REGISTRY, чтобы видеть реальные релизы."}
+                  "Реестр не настроен. Задайте LATTICE_REGISTRY — путь к папке реестра или HTTPS URL."}
               </Alert>
             ) : warning ? (
               <Alert severity="warning" sx={{ mb: 2, borderRadius: 3 }}>
@@ -469,7 +469,7 @@ export default function App() {
         appInfo={appInfo}
         location={location}
         verified={verified}
-        demo={demo}
+        missing={missing}
         onRevealApps={() => void handleRevealApps()}
       />
 

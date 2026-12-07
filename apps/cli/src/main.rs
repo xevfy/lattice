@@ -1,12 +1,12 @@
-//! `berth` — тонкий CLI поверх того же движка, что и у desktop-приложения.
+//! `lattice` — тонкий CLI поверх того же движка, что и у desktop-приложения.
 //!
 //! Нужен, чтобы проверять установку без GUI: скачивание, sha256, распаковку, состояние.
 
 use std::{error::Error, process::ExitCode};
 
-use berth_core::{Channel, ProjectId, Target};
-use berth_install::{plan, plan_version};
-use berth_runtime::{Registry, Runtime};
+use lattice_core::{Channel, ProjectId, Target};
+use lattice_install::{plan, plan_version};
+use lattice_runtime::{Registry, Runtime};
 
 type CliResult = Result<(), Box<dyn Error>>;
 
@@ -14,7 +14,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("berth: {err}");
+            eprintln!("lattice: {err}");
             ExitCode::FAILURE
         }
     }
@@ -23,14 +23,14 @@ fn main() -> ExitCode {
 fn run() -> CliResult {
     let mut args = std::env::args().skip(1);
 
-    let mut registry_spec = std::env::var("BERTH_REGISTRY").unwrap_or_else(|_| ".".to_owned());
+    let mut registry_spec = std::env::var("LATTICE_REGISTRY").unwrap_or_else(|_| ".".to_owned());
     let mut channel = Channel::Stable;
     let mut target = Target::current();
     let mut command: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
 
     while let Some(arg) = args.next() {
-        // Всё, что идёт после команды, — аргументы самой программы (`berth run rg --version`).
+        // Всё, что идёт после команды, — аргументы самой программы (`lattice run rg --version`).
         if command.is_some() {
             positional.push(arg);
             continue;
@@ -45,7 +45,7 @@ fn run() -> CliResult {
                 return Ok(());
             }
             "--version" | "-V" => {
-                println!("berth {}", env!("CARGO_PKG_VERSION"));
+                println!("lattice {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             other if other.starts_with('-') => {
@@ -92,7 +92,7 @@ fn open_registry(spec: &str) -> Result<Registry, Box<dyn Error>> {
     let registry = Registry::open(spec)?;
 
     if !registry.requires_signature() {
-        eprintln!("berth: note: BERTH_PUBKEY is not set, registry signature is not verified");
+        eprintln!("lattice: note: LATTICE_PUBKEY is not set, registry signature is not verified");
     }
 
     Ok(registry)
@@ -141,7 +141,7 @@ fn list(spec: &str) -> CliResult {
 fn show(spec: &str, positional: &[String], target: Target) -> CliResult {
     let raw_id = positional
         .first()
-        .ok_or("usage: berth show <project>")?
+        .ok_or("usage: lattice show <project>")?
         .as_str();
 
     let mut registry = open_registry(spec)?;
@@ -203,10 +203,10 @@ fn install(spec: &str, positional: &[String], target: Target, channel: Channel) 
 
     println!("installing {} {} for {target}", plan.project, plan.version);
     match &plan.artifact.install {
-        berth_core::InstallStrategy::PackageManager { manager, package } => {
+        lattice_core::InstallStrategy::PackageManager { manager, package } => {
             println!("  package manager: {manager} ({package})");
         }
-        berth_core::InstallStrategy::NativeInstaller { format, .. } => {
+        lattice_core::InstallStrategy::NativeInstaller { format, .. } => {
             println!("  installer: {format} — {}", plan.artifact.url);
             println!("  sha256: {}", plan.artifact.sha256);
         }
@@ -241,7 +241,7 @@ fn install(spec: &str, positional: &[String], target: Target, channel: Channel) 
 }
 
 /// Печать этапов установки по одному разу: не спамим проценты в терминал.
-fn stage_logger() -> impl FnMut(berth_runtime::InstallProgress) {
+fn stage_logger() -> impl FnMut(lattice_runtime::InstallProgress) {
     let mut last: Option<&'static str> = None;
 
     move |progress| {
@@ -372,7 +372,7 @@ fn uninstall(positional: &[String]) -> CliResult {
 fn parse_id(positional: &[String], command: &str) -> Result<ProjectId, Box<dyn Error>> {
     let raw = positional
         .first()
-        .ok_or_else(|| format!("usage: berth {command} <project>"))?;
+        .ok_or_else(|| format!("usage: lattice {command} <project>"))?;
     Ok(raw.parse()?)
 }
 
@@ -381,7 +381,7 @@ fn parse_install_args(
 ) -> Result<(&str, Option<semver::Version>), Box<dyn Error>> {
     let id = positional
         .first()
-        .ok_or("usage: berth install <project> [--version <version>]")?;
+        .ok_or("usage: lattice install <project> [--version <version>]")?;
 
     let mut version = None;
     let mut index = 1;
@@ -403,10 +403,10 @@ fn parse_install_args(
 fn print_help() {
     println!(
         "\
-berth {version} — launcher for your own open-source projects
+lattice {version} — launcher for your own open-source projects
 
 USAGE:
-    berth [--registry <dir|url>] [--channel stable|beta|nightly] [--target os-arch] <command>
+    lattice [--registry <dir|url>] [--channel stable|beta|nightly] [--target os-arch] <command>
 
 COMMANDS:
     list                 show projects in the registry
@@ -420,15 +420,15 @@ COMMANDS:
     uninstall <project>  remove a project and its shim
 
 ENVIRONMENT:
-    BERTH_REGISTRY       default registry directory or base URL
-    BERTH_PUBKEY         base64 ed25519 public key; enables signature checks
+    LATTICE_REGISTRY       default registry directory or base URL
+    LATTICE_PUBKEY         base64 ed25519 public key; enables signature checks
 
 EXAMPLES:
-    berth --registry ../berth-registry list
-    berth --registry ../berth-registry install lyrix
-    berth update
-    berth rollback lyrix
-    berth run lyrix --help",
+    lattice --registry ../lattice-registry list
+    lattice --registry ../lattice-registry install lyrix
+    lattice update
+    lattice rollback lyrix
+    lattice run lyrix --help",
         version = env!("CARGO_PKG_VERSION")
     );
 }

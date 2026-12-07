@@ -11,7 +11,7 @@
 
 ## Решение
 
-1. **SQLite как основное хранилище.** `berth-store::SqliteStore` хранит записи в таблице
+1. **SQLite как основное хранилище.** `lattice-store::SqliteStore` хранит записи в таблице
    `apps (id TEXT PRIMARY KEY, payload TEXT)`; запись об установке сериализуется в JSON-колонку.
    Так схема остаётся терпимой к новым полям, а транзакции и WAL дают атомарность.
 2. **Трейт `StateStore` остаётся границей.** `Runtime` держит `Box<dyn StateStore + Send>` и

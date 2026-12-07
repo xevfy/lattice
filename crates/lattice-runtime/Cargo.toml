@@ -1,0 +1,31 @@
+[package]
+name = "lattice-runtime"
+description = "Real-world engine for Lattice: HTTP, archives, atomic install, local state"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+lattice-core = { path = "../lattice-core" }
+lattice-install = { path = "../lattice-install" }
+lattice-registry = { path = "../lattice-registry" }
+lattice-store = { path = "../lattice-store" }
+flate2 = "1"
+lzma-rs = "0.3"
+semver = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tar = "0.4"
+thiserror = { workspace = true }
+ureq = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+base64 = { workspace = true }
+ed25519-dalek = { workspace = true }

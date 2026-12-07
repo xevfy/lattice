@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Berth",
+  "productName": "Lattice",
   "version": "0.1.0",
-  "identifier": "dev.xevfy.berth",
+  "identifier": "dev.xevfy.lattice",
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Berth",
+        "title": "Lattice",
         "label": "main",
         "width": 1180,
         "height": 760,
@@ -31,7 +31,7 @@
     "targets": "all",
     "category": "DeveloperTool",
     "shortDescription": "Hub for my open-source projects",
-    "longDescription": "Berth catalogues, installs, updates and launches my open-source projects on macOS, Linux and Windows.",
+    "longDescription": "Lattice catalogues, installs, updates and launches my open-source projects on macOS, Linux and Windows.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

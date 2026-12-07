@@ -50,81 +50,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
-name = "berth-cli"
-version = "0.1.0"
-dependencies = [
- "berth-core",
- "berth-install",
- "berth-runtime",
- "berth-store",
- "semver",
-]
-
-[[package]]
-name = "berth-core"
-version = "0.1.0"
-dependencies = [
- "semver",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "berth-install"
-version = "0.1.0"
-dependencies = [
- "berth-core",
- "semver",
- "sha2",
- "thiserror",
-]
-
-[[package]]
-name = "berth-registry"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "berth-core",
- "ed25519-dalek",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "berth-runtime"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "berth-core",
- "berth-install",
- "berth-registry",
- "berth-store",
- "ed25519-dalek",
- "flate2",
- "lzma-rs",
- "semver",
- "serde",
- "serde_json",
- "tar",
- "thiserror",
- "ureq",
- "zip",
-]
-
-[[package]]
-name = "berth-store"
-version = "0.1.0"
-dependencies = [
- "berth-core",
- "rusqlite",
- "semver",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -501,6 +426,81 @@ checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
 dependencies = [
  "cfg-if",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "lattice-cli"
+version = "0.1.0"
+dependencies = [
+ "lattice-core",
+ "lattice-install",
+ "lattice-runtime",
+ "lattice-store",
+ "semver",
+]
+
+[[package]]
+name = "lattice-core"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "lattice-install"
+version = "0.1.0"
+dependencies = [
+ "lattice-core",
+ "semver",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
+name = "lattice-registry"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "lattice-core",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "lattice-runtime"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "ed25519-dalek",
+ "flate2",
+ "lattice-core",
+ "lattice-install",
+ "lattice-registry",
+ "lattice-store",
+ "lzma-rs",
+ "semver",
+ "serde",
+ "serde_json",
+ "tar",
+ "thiserror",
+ "ureq",
+ "zip",
+]
+
+[[package]]
+name = "lattice-store"
+version = "0.1.0"
+dependencies = [
+ "lattice-core",
+ "rusqlite",
+ "semver",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-# Архитектура Berth
+# Архитектура Lattice
 
 ## Задача
 
@@ -11,9 +11,9 @@
    GitHub API нужен только боту, который этот индекс собирает.
 2. **Ничей код не выполняется на этапе каталога.** Скачивание, проверка и установка — отдельные
    шаги с явными границами. Стратегия установки объявлена в манифесте, а не угадывается.
-3. **Домен не знает про сеть и диск.** `berth-core` — чистые типы и валидация, покрывается тестами
-   без моков. Сеть спрятана за трейтом `Transport` в `berth-registry`, диск — в `berth-store`,
-   а исполнение плана (HTTP, архивы, атомарный `rename`) живёт в `berth-runtime`.
+3. **Домен не знает про сеть и диск.** `lattice-core` — чистые типы и валидация, покрывается тестами
+   без моков. Сеть спрятана за трейтом `Transport` в `lattice-registry`, диск — в `lattice-store`,
+   а исполнение плана (HTTP, архивы, атомарный `rename`) живёт в `lattice-runtime`.
 4. **Атомарность.** Установка идёт в staging-каталог, затем `rename` в целевой. Прерванная
    установка не оставляет полурабочий каталог.
 5. **Доверие явное.** Публичный ключ вшит в бинарь; индекс без валидной подписи не принимается.
@@ -21,7 +21,7 @@
 ## Поток данных
 
 ```
-GitHub releases ──(bot, cron)──> berth-registry
+GitHub releases ──(bot, cron)──> lattice-registry
                                      │
                           projects/*.project.json
                                      │ build-index + sign
@@ -29,7 +29,7 @@ GitHub releases ──(bot, cron)──> berth-registry
                               index.json + index.json.sig
                                      │ (static HTTPS: Pages/CDN)
                                      ▼
-  ┌────────────────────────── Berth (desktop) ──────────────────────────┐
+  ┌────────────────────────── Lattice (desktop) ──────────────────────────┐
   │ 1. GET index.json (ETag, кэш)                                       │
   │ 2. verify(ed25519): schema_version, generated_at, signature          │
   │ 3. выбрать проект → версию → артефакт под (os, arch)                 │
@@ -59,20 +59,20 @@ GitHub releases ──(bot, cron)──> berth-registry
 - `RegistryIndex` — упрощённый каталог (`id`, `name`, `latest`, `manifestPath`), чтобы UI открывался
   без загрузки всех манифестов.
 
-Схемы: `berth-registry/schema/*.schema.json`, человекочитаемо — `berth-registry/SCHEMA.md`.
+Схемы: `lattice-registry/schema/*.schema.json`, человекочитаемо — `lattice-registry/SCHEMA.md`.
 
 ## Крейты
 
 | Крейт            | Ответственность                                                             | Зависимости |
 | ---------------- | --------------------------------------------------------------------------- | ----------- |
-| `berth-core`     | Типы, валидация `ProjectId`, выбор артефакта под target, проверка манифеста   | serde, semver, thiserror |
-| `berth-registry` | `Transport` (HTTP-абстракция), ETag-кэш, `TrustAnchor` (ed25519)             | ed25519-dalek, base64 |
-| `berth-install`  | `plan()` → шаги установки, sha256-хэшер, проверка размера/контрольной суммы   | sha2 |
-| `berth-store`    | `Paths` под каждую ОС, `StateStore` (SQLite + миграция JSON), откат          | rusqlite |
-| `berth-runtime`  | Исполнение плана: HTTPS (`ureq`), архивы, стратегии, staging → rename, shims  | ureq, tar, flate2, zip, lzma-rs |
+| `lattice-core`     | Типы, валидация `ProjectId`, выбор артефакта под target, проверка манифеста   | serde, semver, thiserror |
+| `lattice-registry` | `Transport` (HTTP-абстракция), ETag-кэш, `TrustAnchor` (ed25519)             | ed25519-dalek, base64 |
+| `lattice-install`  | `plan()` → шаги установки, sha256-хэшер, проверка размера/контрольной суммы   | sha2 |
+| `lattice-store`    | `Paths` под каждую ОС, `StateStore` (SQLite + миграция JSON), откат          | rusqlite |
+| `lattice-runtime`  | Исполнение плана: HTTPS (`ureq`), архивы, стратегии, staging → rename, shims  | ureq, tar, flate2, zip, lzma-rs |
 
 `apps/desktop/src-tauri` — тонкая обвязка: команды Tauri вызывают крейты, вся логика снаружи.
-`apps/cli` — тот же движок без GUI: `berth list / show / install / installed / which / run / uninstall`.
+`apps/cli` — тот же движок без GUI: `lattice list / show / install / installed / which / run / uninstall`.
 
 ## Интерфейс
 
@@ -90,11 +90,11 @@ UI не знает про сеть: он вызывает команды Tauri �
 
 | ОС      | Программы                          | Состояние                                      |
 | ------- | ---------------------------------- | ---------------------------------------------- |
-| macOS   | `~/Applications/Berth/<id>/<ver>`  | `~/Library/Application Support/berth`          |
-| Linux   | `~/.local/share/berth/apps/<id>/<ver>` | `~/.local/share/berth`                     |
-| Windows | `%LOCALAPPDATA%\Berth\apps\<id>\<ver>` | `%LOCALAPPDATA%\Berth`                     |
+| macOS   | `~/Applications/Lattice/<id>/<ver>`  | `~/Library/Application Support/lattice`          |
+| Linux   | `~/.local/share/lattice/apps/<id>/<ver>` | `~/.local/share/lattice`                     |
+| Windows | `%LOCALAPPDATA%\Lattice\apps\<id>\<ver>` | `%LOCALAPPDATA%\Lattice`                     |
 
-Плюс `bin/` со shim-скриптами (`~/.local/bin` на POSIX, `%LOCALAPPDATA%\Berth\bin` на Windows)
+Плюс `bin/` со shim-скриптами (`~/.local/bin` на POSIX, `%LOCALAPPDATA%\Lattice\bin` на Windows)
 и `.desktop`-файлы на Linux.
 
 ## Доверие и безопасность
@@ -103,12 +103,12 @@ UI не знает про сеть: он вызывает команды Tauri �
   публичная часть вшита в приложение на этапе сборки.
 - Каждый артефакт проверяется по `sha256` и `sizeBytes` до распаковки/запуска.
 - Необязательная `signature` артефакта — ed25519 над `sha256` в нижнем регистре. Если подпись
-  указана, а `BERTH_PUBKEY` не задан, установка останавливается: нельзя молча понизить доверие.
+  указана, а `LATTICE_PUBKEY` не задан, установка останавливается: нельзя молча понизить доверие.
 - URL только `https://` и только из белого списка хостов (`github.com`, `objects.githubusercontent.com`,
   свой CDN).
 - Никаких `sh -c` из манифеста: аргументы передаются списком, silent-флаги — из объявленного набора.
 - `package-manager` и `native-installer` запускаются без shell; их результат фиксируется как
-  внешняя установка. Berth не удаляет чужие файлы и не обещает откат там, где версиями управляет
+  внешняя установка. Lattice не удаляет чужие файлы и не обещает откат там, где версиями управляет
   система.
 - Подробнее — [ADR 0004](docs/adr/0004-trust-model.md).
 

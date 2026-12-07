@@ -67,7 +67,7 @@ export function TopBar({
           </Box>
           <Box>
             <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
-              Berth
+              Lattice
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.1 }}>
               причал проектов

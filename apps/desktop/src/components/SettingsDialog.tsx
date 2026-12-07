@@ -25,7 +25,7 @@ interface SettingsDialogProps {
   appInfo: AppInfo | null;
   location: string;
   verified: boolean;
-  demo: boolean;
+  missing: boolean;
   onRevealApps: () => void;
 }
 
@@ -50,7 +50,7 @@ export function SettingsDialog({
   appInfo,
   location,
   verified,
-  demo,
+  missing,
   onRevealApps,
 }: SettingsDialogProps) {
   return (
@@ -85,8 +85,8 @@ export function SettingsDialog({
         <Stack direction="row" spacing={1} sx={{ mb: 1.5, flexWrap: "wrap", gap: 1 }}>
           <Chip
             size="small"
-            label={demo ? "демо-каталог" : "локальный реестр"}
-            color={demo ? "default" : "primary"}
+            label={missing ? "реестр не настроен" : "реестр"}
+            color={missing ? "default" : "primary"}
             variant="outlined"
           />
           <Chip
@@ -99,7 +99,7 @@ export function SettingsDialog({
         <PathRow label="Источник" value={location || null} />
         <PathRow
           label="Публичный ключ"
-          value={appInfo ? (appInfo.pubkey ? "задан" : "не задан (BERTH_PUBKEY)") : null}
+          value={appInfo ? (appInfo.pubkey ? "задан" : "не задан (LATTICE_PUBKEY)") : null}
         />
 
         <Divider sx={{ my: 2.5 }} />
@@ -129,7 +129,7 @@ export function SettingsDialog({
           О программе
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {appInfo ? `${appInfo.name} ${appInfo.version} · ${appInfo.platform}` : "Berth · UI вне Tauri"}
+          {appInfo ? `${appInfo.name} ${appInfo.version} · ${appInfo.platform}` : "Lattice · UI вне Tauri"}
         </Typography>
         <Tooltip title="Установка идёт из подписанного индекса, без обращений к GitHub API">
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>

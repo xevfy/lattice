@@ -6,7 +6,7 @@ export interface Target {
   arch: Arch;
 }
 
-/** Запись каталога — то, что приходит из index.json (см. berth-registry). */
+/** Запись каталога — то, что приходит из index.json (см. lattice-registry). */
 export interface IndexProject {
   id: string;
   name: string;
@@ -23,7 +23,7 @@ export interface RegistryIndex {
   projects: IndexProject[];
 }
 
-/** Локальное состояние установки — приходит из berth-store (SQLite). */
+/** Локальное состояние установки — приходит из lattice-store (SQLite). */
 export interface InstalledInfo {
   version: string;
   installedAt: number;

@@ -1,18 +1,15 @@
-//! Тонкая обвязка Tauri: команды, которые вызывают крейты Berth.
+//! Тонкая обвязка Tauri: команды, которые вызывают крейты Lattice.
 //!
-//! Здесь намеренно нет бизнес-логики. Всё, что можно вынести в `berth-*`, вынесено туда.
+//! Здесь намеренно нет бизнес-логики. Всё, что можно вынести в `lattice-*`, вынесено туда.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use berth_core::{Channel, ProjectId, RegistryIndex, Target};
-use berth_runtime::{CancelToken, Registry, Runtime};
-use berth_store::InstalledApp;
+use lattice_core::{Channel, ProjectId, RegistryIndex, Target};
+use lattice_runtime::{CancelToken, Registry, Runtime};
+use lattice_store::InstalledApp;
 use serde::Serialize;
 use tauri::{Emitter as _, Manager as _};
-
-/// Демо-каталог: показывается, когда `BERTH_REGISTRY` не задан.
-const DEMO_INDEX: &str = include_str!("../fixtures/index.json");
 
 #[derive(Debug)]
 struct AppState {
@@ -34,12 +31,12 @@ impl AppState {
     }
 }
 
-/// `BERTH_REGISTRY` — путь к папке реестра или HTTPS-базовый URL.
+/// `LATTICE_REGISTRY` — путь к папке реестра или HTTPS-базовый URL.
 ///
 /// Если переменная не задана, ищем рабочую копию реестра рядом с домашним каталогом —
-/// удобно для локальной разработки. Иначе UI показывает демо-каталог.
+/// удобно для локальной разработки.
 fn registry_spec() -> Option<String> {
-    if let Ok(value) = std::env::var("BERTH_REGISTRY") {
+    if let Ok(value) = std::env::var("LATTICE_REGISTRY") {
         let value = value.trim().to_owned();
         if !value.is_empty() {
             return Some(value);
@@ -49,7 +46,7 @@ fn registry_spec() -> Option<String> {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
     let home = std::path::PathBuf::from(home);
 
-    ["Projects/berth-registry", "berth-registry"]
+    ["Projects/lattice-registry", "lattice-registry"]
         .iter()
         .map(|candidate| home.join(candidate))
         .find(|path| path.join("index.json").is_file())
@@ -87,7 +84,7 @@ struct InstalledInfo {
     installed_at: i64,
     update_available: bool,
     previous: Option<String>,
-    /// Ставил ли проект внешний менеджер: тогда Berth не управляет файлами и откатом.
+    /// Ставил ли проект внешний менеджер: тогда Lattice не управляет файлами и откатом.
     external: bool,
 }
 
@@ -95,8 +92,8 @@ impl From<InstalledApp> for InstalledInfo {
     fn from(app: InstalledApp) -> Self {
         let external = matches!(
             app.strategy,
-            berth_core::InstallStrategy::PackageManager { .. }
-                | berth_core::InstallStrategy::NativeInstaller { .. }
+            lattice_core::InstallStrategy::PackageManager { .. }
+                | lattice_core::InstallStrategy::NativeInstaller { .. }
         );
 
         Self {
@@ -120,17 +117,15 @@ struct Catalog {
     warning: Option<String>,
 }
 
-fn demo_catalog(warning: Option<String>) -> Catalog {
-    let index = RegistryIndex::from_json(DEMO_INDEX).unwrap_or_else(|_| RegistryIndex {
-        schema_version: 1,
-        generated_at_ms: 0,
-        projects: Vec::new(),
-    });
-
+fn empty_catalog(warning: Option<String>) -> Catalog {
     Catalog {
-        index,
-        source: "demo",
-        location: "встроенная фикстура".to_owned(),
+        index: RegistryIndex {
+            schema_version: 1,
+            generated_at_ms: 0,
+            projects: Vec::new(),
+        },
+        source: "unconfigured",
+        location: "реестр не настроен".to_owned(),
         verified: false,
         warning,
     }
@@ -138,7 +133,12 @@ fn demo_catalog(warning: Option<String>) -> Catalog {
 
 #[tauri::command]
 fn app_info(state: tauri::State<'_, AppState>) -> AppInfo {
-    let (apps_dir, state_dir) = match state.runtime.as_ref().ok().and_then(|runtime| runtime.lock().ok()) {
+    let (apps_dir, state_dir) = match state
+        .runtime
+        .as_ref()
+        .ok()
+        .and_then(|runtime| runtime.lock().ok())
+    {
         Some(runtime) => (
             Some(runtime.paths.apps.display().to_string()),
             Some(runtime.paths.root.display().to_string()),
@@ -147,41 +147,39 @@ fn app_info(state: tauri::State<'_, AppState>) -> AppInfo {
     };
 
     AppInfo {
-        name: "Berth",
+        name: "Lattice",
         platform: Target::current().to_string(),
         apps_dir,
         state_dir,
-        pubkey: std::env::var("BERTH_PUBKEY")
+        pubkey: std::env::var("LATTICE_PUBKEY")
             .map(|value| !value.trim().is_empty())
             .unwrap_or(false)
-            || option_env!("BERTH_PUBKEY").is_some_and(|value| !value.trim().is_empty()),
+            || option_env!("LATTICE_PUBKEY").is_some_and(|value| !value.trim().is_empty()),
         version: env!("CARGO_PKG_VERSION"),
     }
 }
 
-/// Каталог: локальная папка реестра, HTTPS или демо-фикстура.
+/// Каталог: локальная папка реестра, HTTPS или пустое состояние.
 #[tauri::command]
 fn catalog(state: tauri::State<'_, AppState>) -> Catalog {
     let Some(spec) = &state.registry else {
-        return demo_catalog(Some(
-            "BERTH_REGISTRY не задан — показан демо-каталог".to_owned(),
-        ));
+        return empty_catalog(Some("LATTICE_REGISTRY не задан — каталог пуст".to_owned()));
     };
 
     let mut registry = match Registry::open(spec) {
         Ok(registry) => registry,
-        Err(err) => return demo_catalog(Some(err.to_string())),
+        Err(err) => return empty_catalog(Some(err.to_string())),
     };
 
     let index = match registry.index() {
         Ok(index) => index,
-        Err(err) => return demo_catalog(Some(err.to_string())),
+        Err(err) => return empty_catalog(Some(err.to_string())),
     };
 
     let warning = if registry.requires_signature() {
         None
     } else {
-        Some("BERTH_PUBKEY не задан: подпись реестра не проверяется".to_owned())
+        Some("LATTICE_PUBKEY не задан: подпись реестра не проверяется".to_owned())
     };
 
     Catalog {
@@ -217,14 +215,10 @@ async fn install_project(
     id: String,
     channel: Option<String>,
 ) -> Result<String, String> {
-    let spec = app
-        .state::<AppState>()
-        .registry
-        .clone()
-        .ok_or_else(|| {
-            "Реестр не настроен: задайте BERTH_REGISTRY — путь к папке реестра или HTTPS URL"
-                .to_owned()
-        })?;
+    let spec = app.state::<AppState>().registry.clone().ok_or_else(|| {
+        "Реестр не настроен: задайте LATTICE_REGISTRY — путь к папке реестра или HTTPS URL"
+            .to_owned()
+    })?;
 
     let channel = match channel.as_deref().unwrap_or("stable") {
         "stable" => Channel::Stable,
@@ -282,7 +276,7 @@ async fn install_project(
                                 total: progress.total,
                             },
                         ) {
-                            eprintln!("berth: failed to emit install progress: {err}");
+                            eprintln!("lattice: failed to emit install progress: {err}");
                         }
                     },
                     &cancel,
@@ -344,7 +338,9 @@ fn reveal_apps_dir(state: tauri::State<'_, AppState>) -> Result<(), String> {
 /// Открыть установленный проект: `.app` — как приложение, консольный бинарник — в терминале.
 #[tauri::command]
 fn launch_project(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
-    let id: ProjectId = id.parse().map_err(|err: berth_core::Error| err.to_string())?;
+    let id: ProjectId = id
+        .parse()
+        .map_err(|err: lattice_core::Error| err.to_string())?;
 
     let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
     let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
@@ -356,7 +352,9 @@ fn launch_project(state: tauri::State<'_, AppState>, id: String) -> Result<(), S
 /// Вернуть проект на предыдущую версию.
 #[tauri::command]
 fn rollback_project(state: tauri::State<'_, AppState>, id: String) -> Result<String, String> {
-    let id: ProjectId = id.parse().map_err(|err: berth_core::Error| err.to_string())?;
+    let id: ProjectId = id
+        .parse()
+        .map_err(|err: lattice_core::Error| err.to_string())?;
 
     let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
     let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
@@ -381,5 +379,5 @@ pub fn run() {
             rollback_project
         ])
         .run(tauri::generate_context!())
-        .expect("failed to start Berth");
+        .expect("failed to start Lattice");
 }

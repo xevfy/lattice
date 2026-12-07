@@ -1,6 +1,6 @@
 [package]
-name = "berth-cli"
-description = "Command line interface for the Berth launcher"
+name = "lattice-cli"
+description = "Command line interface for the Lattice launcher"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,14 +9,14 @@ repository.workspace = true
 authors.workspace = true
 
 [[bin]]
-name = "berth"
+name = "lattice"
 path = "src/main.rs"
 
 [dependencies]
-berth-core = { path = "../../crates/berth-core" }
-berth-install = { path = "../../crates/berth-install" }
-berth-runtime = { path = "../../crates/berth-runtime" }
-berth-store = { path = "../../crates/berth-store" }
+lattice-core = { path = "../../crates/lattice-core" }
+lattice-install = { path = "../../crates/lattice-install" }
+lattice-runtime = { path = "../../crates/lattice-runtime" }
+lattice-store = { path = "../../crates/lattice-store" }
 semver = { workspace = true }
 
 [lints]

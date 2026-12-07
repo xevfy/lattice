@@ -9,7 +9,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
-repository = "https://github.com/xevfy/berth"
+repository = "https://github.com/xevfy/lattice"
 authors = ["xevfy <admin@lonestill.uk>"]
 
 [workspace.dependencies]

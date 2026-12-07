@@ -12,7 +12,7 @@
 
 ## Решение
 
-Вариант 2. `berth-registry` — репозиторий с `projects/*.project.json` и сгенерированным
+Вариант 2. `lattice-registry` — репозиторий с `projects/*.project.json` и сгенерированным
 `index.json`. Бот (GitHub Action по cron и по `workflow_dispatch`) сканирует мои репозитории,
 раскладывает релизы в манифесты, пересобирает индекс и подписывает его.
 

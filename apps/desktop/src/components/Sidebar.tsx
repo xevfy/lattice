@@ -23,7 +23,7 @@ interface SidebarProps {
   activeTag: string | null;
   onTagChange: (tag: string | null) => void;
   generatedAtMs: number | null;
-  demo: boolean;
+  missing: boolean;
   location: string;
   verified: boolean;
 }
@@ -36,7 +36,7 @@ export function Sidebar({
   activeTag,
   onTagChange,
   generatedAtMs,
-  demo,
+  missing,
   location,
   verified,
 }: SidebarProps) {
@@ -120,7 +120,7 @@ export function Sidebar({
 
       <Box sx={{ px: 2 }}>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-          {demo ? "Демо-каталог" : "Реестр"}
+          {missing ? "Нет реестра" : "Реестр"}
         </Typography>
         {location ? (
           <Typography
@@ -133,7 +133,7 @@ export function Sidebar({
           </Typography>
         ) : null}
         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-          {demo ? "подпись не проверяется" : verified ? "подпись проверена" : "без подписи"}
+          {missing ? "подпись не проверяется" : verified ? "подпись проверена" : "без подписи"}
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
           {generatedAtMs ? `обновлён ${formatDate(generatedAtMs)}` : "не загружен"}
