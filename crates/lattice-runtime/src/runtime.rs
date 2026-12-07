@@ -1183,7 +1183,7 @@ fn collect_executables(
             continue;
         }
 
-        if !meta.is_file() || !is_executable(&meta) {
+        if !meta.is_file() || !is_executable(&path, &meta) {
             continue;
         }
 
@@ -1214,14 +1214,18 @@ fn collect_executables(
 }
 
 #[cfg(unix)]
-fn is_executable(meta: &fs::Metadata) -> bool {
+fn is_executable(_path: &Path, meta: &fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
     meta.permissions().mode() & 0o111 != 0
 }
 
 #[cfg(not(unix))]
-fn is_executable(meta: &fs::Metadata) -> bool {
-    meta.is_file() && meta.len() > 0
+fn is_executable(path: &Path, meta: &fs::Metadata) -> bool {
+    let extension = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_lowercase());
+    let executable = matches!(extension.as_deref(), Some("exe" | "cmd" | "bat" | "com"));
+    meta.len() > 0 && executable
 }
 
 fn now_ms() -> i64 {
@@ -1250,12 +1254,20 @@ mod tests {
         }
     }
 
+    fn demo_executable() -> &'static str {
+        if cfg!(windows) {
+            "bin/demo.exe"
+        } else {
+            "bin/demo"
+        }
+    }
+
     fn make_version_dir(paths: &Paths, id: &ProjectId, version: &str) -> PathBuf {
         let version: Version = version.parse().unwrap_or_else(|e| panic!("{e}"));
         let dir = paths.app_dir(id, &version);
         fs::create_dir_all(dir.join("bin")).unwrap_or_else(|e| panic!("{e}"));
 
-        let exe = dir.join("bin/demo");
+        let exe = dir.join(demo_executable());
         fs::write(&exe, b"#!/bin/sh\necho demo\n").unwrap_or_else(|e| panic!("{e}"));
         make_executable(&exe).unwrap_or_else(|e| panic!("{e}"));
 
@@ -1281,7 +1293,7 @@ mod tests {
 
         assert_eq!(
             find_executable(&dir, &id),
-            Some(PathBuf::from("bin/demo")),
+            Some(PathBuf::from(demo_executable())),
             "the only executable file must be picked"
         );
 
@@ -1323,10 +1335,10 @@ mod tests {
             previous: Some("1.0.0".parse().unwrap_or_else(|e| panic!("{e}"))),
             installed_at_ms: 1,
             install_dir: new_dir.display().to_string(),
-            executable: Some("bin/demo".into()),
+            executable: Some(demo_executable().into()),
             strategy: InstallStrategy::Portable {
                 strip_prefix: None,
-                executable: Some("bin/demo".into()),
+                executable: Some(demo_executable().into()),
             },
             pinned: false,
         };
