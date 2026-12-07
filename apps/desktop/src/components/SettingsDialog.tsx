@@ -9,11 +9,13 @@ import {
   DialogTitle,
   Divider,
   Stack,
+  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
   Typography,
 } from "@mui/material";
+import { useEffect, useState } from "react";
 
 import type { AppInfo, ChannelName } from "../types";
 
@@ -27,6 +29,8 @@ interface SettingsDialogProps {
   verified: boolean;
   missing: boolean;
   onRevealApps: () => void;
+  /** Сохранить адрес реестра; `null` — сбросить на источник из окружения. */
+  onSaveRegistry: (spec: string | null) => Promise<void>;
 }
 
 function PathRow({ label, value }: { label: string; value: string | null }) {
@@ -52,7 +56,33 @@ export function SettingsDialog({
   verified,
   missing,
   onRevealApps,
+  onSaveRegistry,
 }: SettingsDialogProps) {
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setDraft("");
+      setError(null);
+    }
+  }, [open]);
+
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+
+    try {
+      await onSaveRegistry(draft.trim() ? draft.trim() : null);
+      setDraft("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>Настройки</DialogTitle>
@@ -101,6 +131,33 @@ export function SettingsDialog({
           label="Публичный ключ"
           value={appInfo ? (appInfo.pubkey ? "задан" : "не задан (LATTICE_PUBKEY)") : null}
         />
+
+        <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+          <TextField
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void submit();
+            }}
+            label="Новый источник"
+            placeholder="/Users/me/lattice-registry или https://…/lattice-registry"
+            size="small"
+            fullWidth
+            disabled={saving}
+          />
+          <Button variant="contained" disabled={saving} onClick={() => void submit()}>
+            {saving ? "Проверяю…" : "Сохранить"}
+          </Button>
+        </Stack>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+          Папка с index.json или HTTPS-базовый URL. Пустое поле сбрасывает источник на
+          LATTICE_REGISTRY. Новый источник проверяется до сохранения.
+        </Typography>
+        {error ? (
+          <Typography variant="caption" color="error" sx={{ display: "block", mt: 1 }}>
+            {error}
+          </Typography>
+        ) : null}
 
         <Divider sx={{ my: 2.5 }} />
 

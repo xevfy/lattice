@@ -91,6 +91,30 @@ export async function cancelInstall(id: string): Promise<boolean> {
   return invoke<boolean>("cancel_install", { id });
 }
 
+/**
+ * Сменить источник реестра.
+ *
+ * `null` сбрасывает настройку и возвращает источник из `LATTICE_REGISTRY`.
+ * Нерабочий источник отклоняется на стороне Rust: каталог не должен остаться пустым
+ * после перезапуска из-за опечатки в адресе.
+ */
+export async function saveRegistry(spec: string | null): Promise<void> {
+  if (!inTauri()) {
+    throw new Error("Источник реестра задаётся только в приложении Lattice");
+  }
+
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("save_registry", { spec: spec && spec.trim() ? spec.trim() : null });
+}
+
+/** Удалить установленный проект: файлы, запись в состоянии и shim. */
+export async function uninstallProject(id: string): Promise<void> {
+  if (!inTauri()) return;
+
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("uninstall_project", { id });
+}
+
 /** Открыть каталог приложений в системном файловом менеджере. */
 export async function revealAppsDir(): Promise<void> {
   if (!inTauri()) return;

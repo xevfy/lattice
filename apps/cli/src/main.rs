@@ -23,7 +23,7 @@ fn main() -> ExitCode {
 fn run() -> CliResult {
     let mut args = std::env::args().skip(1);
 
-    let mut registry_spec = std::env::var("LATTICE_REGISTRY").unwrap_or_else(|_| ".".to_owned());
+    let mut registry_spec = default_registry();
     let mut channel = Channel::Stable;
     let mut target = Target::current();
     let mut command: Option<String> = None;
@@ -72,6 +72,27 @@ fn run() -> CliResult {
         "uninstall" => uninstall(&positional),
         other => Err(format!("unknown command `{other}` (see --help)").into()),
     }
+}
+
+/// Источник реестра по умолчанию: окружение → настройки приложения → текущая папка.
+///
+/// GUI и CLI смотрят в один и тот же `settings.json`, иначе `lattice install`
+/// ставил бы не то, что показывает хаб.
+fn default_registry() -> String {
+    if let Ok(value) = std::env::var("LATTICE_REGISTRY") {
+        let value = value.trim().to_owned();
+        if !value.is_empty() {
+            return value;
+        }
+    }
+
+    if let Ok(paths) = lattice_store::Paths::current() {
+        if let Some(spec) = lattice_store::Settings::load(&paths.root).registry() {
+            return spec.to_owned();
+        }
+    }
+
+    ".".to_owned()
 }
 
 fn value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, Box<dyn Error>> {
@@ -422,6 +443,10 @@ COMMANDS:
 ENVIRONMENT:
     LATTICE_REGISTRY       default registry directory or base URL
     LATTICE_PUBKEY         base64 ed25519 public key; enables signature checks
+
+SETTINGS:
+    the desktop app stores the registry source in settings.json next to
+    installed.db; the CLI uses it when LATTICE_REGISTRY is not set
 
 EXAMPLES:
     lattice --registry ../lattice-registry list

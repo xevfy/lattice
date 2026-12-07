@@ -3,10 +3,12 @@ import LightModeIcon from "@mui/icons-material/LightMode";
 import SearchIcon from "@mui/icons-material/Search";
 import SettingsIcon from "@mui/icons-material/Settings";
 import SyncIcon from "@mui/icons-material/Sync";
+import UpdateIcon from "@mui/icons-material/Update";
 import CloseIcon from "@mui/icons-material/Close";
 import {
   AppBar,
   Box,
+  Button,
   IconButton,
   InputAdornment,
   TextField,
@@ -25,6 +27,9 @@ interface TopBarProps {
   onToggleMode: () => void;
   onRefresh: () => void;
   refreshing: boolean;
+  /** Сколько установленных проектов можно обновить. */
+  updateCount: number;
+  onUpdateAll: () => void;
   onSettings: () => void;
 }
 
@@ -35,6 +40,8 @@ export function TopBar({
   onToggleMode,
   onRefresh,
   refreshing,
+  updateCount,
+  onUpdateAll,
   onSettings,
 }: TopBarProps) {
   return (
@@ -101,6 +108,20 @@ export function TopBar({
         />
 
         <Box sx={{ flex: 1 }} />
+
+        {updateCount > 0 ? (
+          <Tooltip title="Поставить свежие версии всем установленным проектам">
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<UpdateIcon />}
+              onClick={onUpdateAll}
+              sx={{ borderRadius: 20 }}
+            >
+              Обновить всё ({updateCount})
+            </Button>
+          </Tooltip>
+        ) : null}
 
         <Tooltip title={refreshing ? "Обновление реестра…" : "Обновить реестр"}>
           <span>

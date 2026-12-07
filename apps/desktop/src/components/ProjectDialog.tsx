@@ -13,6 +13,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
+import { useEffect, useState } from "react";
 
 import { formatDate, osLabel, stageLabel, stagePercent } from "../lib/format";
 import type { IndexProject, InstallProgress, InstalledInfo } from "../types";
@@ -26,6 +27,7 @@ interface ProjectDialogProps {
   onInstall: () => void;
   onCancel: () => void;
   onRollback: () => void;
+  onUninstall: () => void;
 }
 
 export function ProjectDialog({
@@ -37,9 +39,15 @@ export function ProjectDialog({
   onInstall,
   onCancel,
   onRollback,
+  onUninstall,
 }: ProjectDialogProps) {
   const open = project !== null;
   const percent = progress ? stagePercent(progress) : null;
+  const [confirmingUninstall, setConfirmingUninstall] = useState(false);
+
+  useEffect(() => {
+    setConfirmingUninstall(false);
+  }, [project?.id]);
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
@@ -118,6 +126,23 @@ export function ProjectDialog({
 
           <DialogActions sx={{ px: 3, py: 2 }}>
             <Button onClick={onClose}>Закрыть</Button>
+            {installed && !installed.external ? (
+              confirmingUninstall ? (
+                <>
+                  <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+                    Удалить файлы?
+                  </Typography>
+                  <Button color="error" disabled={busy} onClick={onUninstall}>
+                    Удалить
+                  </Button>
+                  <Button onClick={() => setConfirmingUninstall(false)}>Оставить</Button>
+                </>
+              ) : (
+                <Button color="error" disabled={busy} onClick={() => setConfirmingUninstall(true)}>
+                  Удалить
+                </Button>
+              )
+            ) : null}
             {installed?.previous && !installed.external ? (
               <Button disabled={busy} onClick={onRollback}>
                 Откатить до {installed.previous}

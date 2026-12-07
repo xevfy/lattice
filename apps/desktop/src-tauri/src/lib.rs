@@ -7,27 +7,49 @@ use std::sync::Mutex;
 
 use lattice_core::{Channel, ProjectId, RegistryIndex, Target};
 use lattice_runtime::{CancelToken, Registry, Runtime};
-use lattice_store::InstalledApp;
+use lattice_store::{InstalledApp, Settings};
 use serde::Serialize;
 use tauri::{Emitter as _, Manager as _};
 
 #[derive(Debug)]
 struct AppState {
     runtime: Result<Mutex<Runtime>, String>,
-    registry: Option<String>,
+    /// Каталог состояния: рядом с базой лежит `settings.json`.
+    root: Option<std::path::PathBuf>,
+    settings: Mutex<Settings>,
     /// Идущие установки: по идентификатору проекта, чтобы UI мог отменить загрузку.
     cancellations: Mutex<BTreeMap<String, CancelToken>>,
 }
 
 impl AppState {
     fn new() -> Self {
+        let (runtime, root) = match Runtime::open() {
+            Ok(runtime) => {
+                let root = runtime.paths.root.clone();
+                (Ok(Mutex::new(runtime)), Some(root))
+            }
+            Err(err) => (Err(err.to_string()), None),
+        };
+
+        let settings = root.as_deref().map(Settings::load).unwrap_or_default();
+
         Self {
-            runtime: Runtime::open()
-                .map(Mutex::new)
-                .map_err(|err| err.to_string()),
-            registry: registry_spec(),
+            runtime,
+            root,
+            settings: Mutex::new(settings),
             cancellations: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    /// Откуда читать реестр: настройки → `LATTICE_REGISTRY` → рабочая копия рядом с домом.
+    fn registry_spec(&self) -> Option<String> {
+        if let Ok(settings) = self.settings.lock() {
+            if let Some(spec) = settings.registry() {
+                return Some(spec.to_owned());
+            }
+        }
+
+        registry_from_env()
     }
 }
 
@@ -35,7 +57,7 @@ impl AppState {
 ///
 /// Если переменная не задана, ищем рабочую копию реестра рядом с домашним каталогом —
 /// удобно для локальной разработки.
-fn registry_spec() -> Option<String> {
+fn registry_from_env() -> Option<String> {
     if let Ok(value) = std::env::var("LATTICE_REGISTRY") {
         let value = value.trim().to_owned();
         if !value.is_empty() {
@@ -162,11 +184,18 @@ fn app_info(state: tauri::State<'_, AppState>) -> AppInfo {
 /// Каталог: локальная папка реестра, HTTPS или пустое состояние.
 #[tauri::command]
 fn catalog(state: tauri::State<'_, AppState>) -> Catalog {
-    let Some(spec) = &state.registry else {
-        return empty_catalog(Some("LATTICE_REGISTRY не задан — каталог пуст".to_owned()));
+    load_catalog(&state)
+}
+
+/// Прочитать каталог по текущему источнику: ошибки не роняют приложение, а попадают в warning.
+fn load_catalog(state: &AppState) -> Catalog {
+    let Some(spec) = state.registry_spec() else {
+        return empty_catalog(Some(
+            "Источник не задан: укажите папку реестра или HTTPS URL в настройках".to_owned(),
+        ));
     };
 
-    let mut registry = match Registry::open(spec) {
+    let mut registry = match Registry::open(&spec) {
         Ok(registry) => registry,
         Err(err) => return empty_catalog(Some(err.to_string())),
     };
@@ -189,6 +218,41 @@ fn catalog(state: tauri::State<'_, AppState>) -> Catalog {
         verified: registry.is_verified(),
         warning,
     }
+}
+
+/// Сменить источник реестра и сразу вернуть новый каталог.
+///
+/// Пустая строка или `null` сбрасывают настройку: источник снова берётся из окружения.
+/// Нерабочий источник не сохраняется — иначе UI остался бы без каталога после перезапуска.
+#[tauri::command]
+fn save_registry(
+    state: tauri::State<'_, AppState>,
+    spec: Option<String>,
+) -> Result<Catalog, String> {
+    let spec = spec
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+
+    if let Some(spec) = &spec {
+        let mut registry = Registry::open(spec).map_err(|err| err.to_string())?;
+        registry.index().map_err(|err| err.to_string())?;
+    }
+
+    let root = state
+        .root
+        .clone()
+        .ok_or_else(|| "каталог состояния недоступен".to_owned())?;
+
+    {
+        let mut settings = state
+            .settings
+            .lock()
+            .map_err(|_| "state lock is poisoned")?;
+        settings.registry = spec;
+        settings.save(&root).map_err(|err| err.to_string())?;
+    }
+
+    Ok(load_catalog(&state))
 }
 
 /// Установленные проекты: `id -> версия`.
@@ -215,7 +279,7 @@ async fn install_project(
     id: String,
     channel: Option<String>,
 ) -> Result<String, String> {
-    let spec = app.state::<AppState>().registry.clone().ok_or_else(|| {
+    let spec = app.state::<AppState>().registry_spec().ok_or_else(|| {
         "Реестр не настроен: задайте LATTICE_REGISTRY — путь к папке реестра или HTTPS URL"
             .to_owned()
     })?;
@@ -364,6 +428,20 @@ fn rollback_project(state: tauri::State<'_, AppState>, id: String) -> Result<Str
     Ok(outcome.version.to_string())
 }
 
+/// Убрать установленный проект с диска и из состояния.
+#[tauri::command]
+fn uninstall_project(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let id: ProjectId = id
+        .parse()
+        .map_err(|err: lattice_core::Error| err.to_string())?;
+
+    let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
+    let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+    runtime.reload().map_err(|err| err.to_string())?;
+
+    runtime.uninstall(&id).map_err(|err| err.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -371,12 +449,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             catalog,
+            save_registry,
             installed_projects,
             install_project,
             cancel_install,
             reveal_apps_dir,
             launch_project,
-            rollback_project
+            rollback_project,
+            uninstall_project
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Lattice");

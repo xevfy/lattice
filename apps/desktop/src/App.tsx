@@ -24,6 +24,8 @@ import {
   onInstallProgress,
   revealAppsDir,
   rollbackProject,
+  saveRegistry,
+  uninstallProject,
 } from "./lib/api";
 import { compareVersions } from "./lib/format";
 import { buildTheme, type ColorMode } from "./theme";
@@ -172,6 +174,18 @@ export default function App() {
     }
   }, []);
 
+  const handleSaveRegistry = useCallback(
+    async (spec: string | null) => {
+      await saveRegistry(spec);
+      await refresh(false);
+      setToast({
+        message: spec ? "Источник реестра сохранён" : "Источник сброшен на LATTICE_REGISTRY",
+        severity: "success",
+      });
+    },
+    [refresh],
+  );
+
   const hasUpdate = useCallback(
     (project: IndexProject) => {
       const local = installed[project.id];
@@ -314,6 +328,40 @@ export default function App() {
     if (project) void handleInstall(project);
   }, [busyId, queue, projects, handleInstall]);
 
+  // Обновить всё сразу: ставим в ту же очередь, что и ручные установки — по одной за раз.
+  const handleUpdateAll = useCallback(() => {
+    const ids = projects
+      .filter((project) => hasUpdate(project) && !installed[project.id]?.external)
+      .map((project) => project.id);
+
+    if (ids.length === 0) return;
+
+    setQueue((current) => [...current, ...ids.filter((id) => !current.includes(id))]);
+    setToast({ message: `Обновление в очереди: ${ids.length}`, severity: "info" });
+  }, [projects, installed, hasUpdate]);
+
+  const handleUninstall = useCallback(
+    async (project: IndexProject) => {
+      setBusyId(project.id);
+      try {
+        await uninstallProject(project.id);
+        setToast({ message: `${project.name} удалён`, severity: "success" });
+        setSelected(null);
+        await refresh(false);
+      } catch (error) {
+        setToast({
+          message: `Не удалось удалить ${project.name}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          severity: "error",
+        });
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [refresh],
+  );
+
   const handleRollback = useCallback(
     async (project: IndexProject) => {
       setBusyId(project.id);
@@ -346,6 +394,8 @@ export default function App() {
           onToggleMode={() => setMode(mode === "dark" ? "light" : "dark")}
           onRefresh={() => void refresh(false)}
           refreshing={refreshing}
+          updateCount={counts.updates}
+          onUpdateAll={handleUpdateAll}
           onSettings={() => setSettingsOpen(true)}
         />
 
@@ -478,6 +528,9 @@ export default function App() {
         onRollback={() => {
           if (selected) void handleRollback(selected);
         }}
+        onUninstall={() => {
+          if (selected) void handleUninstall(selected);
+        }}
       />
 
       <SettingsDialog
@@ -490,6 +543,7 @@ export default function App() {
         verified={verified}
         missing={missing}
         onRevealApps={() => void handleRevealApps()}
+        onSaveRegistry={handleSaveRegistry}
       />
 
       <Snackbar
