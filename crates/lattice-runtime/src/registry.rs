@@ -42,6 +42,7 @@ pub struct Registry {
 impl Registry {
     /// `spec` — путь к папке реестра (или к `index.json`) либо `https://`-базовый URL.
     pub fn open(spec: &str) -> Result<Self, RuntimeError> {
+        let spec = expand_tilde(spec, home_dir().as_deref());
         let source = if spec.starts_with("https://") || spec.starts_with("http://") {
             Source::Remote(spec.trim_end_matches('/').to_owned())
         } else {
@@ -128,6 +129,26 @@ impl Registry {
     }
 }
 
+/// Домашний каталог: на Windows обычно `USERPROFILE`, на остальных — `HOME`.
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+/// Развернуть `~/...` в путь от домашнего каталога; `~user` не трогаем.
+fn expand_tilde(spec: &str, home: Option<&Path>) -> String {
+    for prefix in ["~/", "~\\"] {
+        if let Some(rest) = spec.strip_prefix(prefix) {
+            if let Some(home) = home {
+                return home.join(rest).display().to_string();
+            }
+        }
+    }
+
+    spec.to_owned()
+}
+
 /// Публичный ключ: переменная окружения важнее вшитого на этапе сборки.
 ///
 /// `option_env!` позволяет CI-релизу (`LATTICE_PUBKEY` в `release.yml`) запечь ключ в бинарь,
@@ -150,5 +171,43 @@ pub(crate) fn anchor() -> Result<Option<PublicKey>, RuntimeError> {
     match pubkey_spec() {
         Some(raw) => Ok(Some(PublicKey::from_base64(&raw)?)),
         None => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::expand_tilde;
+
+    #[test]
+    fn tilde_is_expanded_from_home() {
+        let home = PathBuf::from("/Users/me");
+        assert_eq!(
+            expand_tilde("~/lattice-registry", Some(home.as_path())),
+            "/Users/me/lattice-registry"
+        );
+    }
+
+    #[test]
+    fn other_user_paths_are_not_expanded() {
+        let home = Path::new("/Users/me");
+        assert_eq!(
+            expand_tilde("~other/registry", Some(home)),
+            "~other/registry"
+        );
+    }
+
+    #[test]
+    fn remote_and_plain_paths_are_untouched() {
+        let home = Path::new("/Users/me");
+        assert_eq!(
+            expand_tilde("https://example.com/registry", Some(home)),
+            "https://example.com/registry"
+        );
+        assert_eq!(
+            expand_tilde("/tmp/lattice-registry", Some(home)),
+            "/tmp/lattice-registry"
+        );
     }
 }

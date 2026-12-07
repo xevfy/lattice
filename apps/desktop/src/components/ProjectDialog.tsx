@@ -1,9 +1,11 @@
 import DownloadIcon from "@mui/icons-material/Download";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import UpdateIcon from "@mui/icons-material/Update";
 import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -23,6 +25,10 @@ interface ProjectDialogProps {
   installed?: InstalledInfo;
   progress?: InstallProgress;
   busy: boolean;
+  /** В каталоге есть версия новее установленной. */
+  updateAvailable: boolean;
+  /** Идёт удаление установки: отдельное состояние, чтобы не показывать «Установка…». */
+  uninstalling?: boolean;
   onClose: () => void;
   onInstall: () => void;
   onCancel: () => void;
@@ -35,6 +41,8 @@ export function ProjectDialog({
   installed,
   progress,
   busy,
+  updateAvailable,
+  uninstalling = false,
   onClose,
   onInstall,
   onCancel,
@@ -132,19 +140,25 @@ export function ProjectDialog({
                   <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
                     Удалить файлы?
                   </Typography>
-                  <Button color="error" disabled={busy} onClick={onUninstall}>
-                    Удалить
+                  <Button color="error" disabled={busy || uninstalling} onClick={onUninstall}>
+                    {uninstalling ? "Удаляю…" : "Удалить"}
                   </Button>
-                  <Button onClick={() => setConfirmingUninstall(false)}>Оставить</Button>
+                  <Button disabled={uninstalling} onClick={() => setConfirmingUninstall(false)}>
+                    Оставить
+                  </Button>
                 </>
               ) : (
-                <Button color="error" disabled={busy} onClick={() => setConfirmingUninstall(true)}>
+                <Button
+                  color="error"
+                  disabled={busy || uninstalling}
+                  onClick={() => setConfirmingUninstall(true)}
+                >
                   Удалить
                 </Button>
               )
             ) : null}
             {installed?.previous && !installed.external ? (
-              <Button disabled={busy} onClick={onRollback}>
+              <Button disabled={busy || uninstalling} onClick={onRollback}>
                 Откатить до {installed.previous}
               </Button>
             ) : null}
@@ -155,15 +169,37 @@ export function ProjectDialog({
             ) : null}
             <Button
               variant="contained"
-              disabled={busy || Boolean(installed?.external && !installed.previous)}
-              startIcon={installed ? <OpenInNewIcon /> : <DownloadIcon />}
+              disabled={
+                busy ||
+                uninstalling ||
+                Boolean(installed?.external && !installed.previous && !updateAvailable)
+              }
+              startIcon={
+                uninstalling || busy ? (
+                  <CircularProgress size={16} color="inherit" />
+                ) : updateAvailable ? (
+                  <UpdateIcon />
+                ) : installed ? (
+                  <OpenInNewIcon />
+                ) : (
+                  <DownloadIcon />
+                )
+              }
               onClick={onInstall}
             >
-              {busy ? "Установка…" : installed ? "Открыть" : "Установить"}
+              {uninstalling
+                ? "Удаляю…"
+                : busy
+                  ? "Установка…"
+                  : updateAvailable
+                    ? "Обновить"
+                    : installed
+                      ? "Открыть"
+                      : "Установить"}
             </Button>
           </DialogActions>
 
-          {busy ? (
+          {busy && !uninstalling ? (
             <Box sx={{ px: 3, pb: 2, pt: 0 }}>
               <LinearProgress
                 variant={percent === null ? "indeterminate" : "determinate"}

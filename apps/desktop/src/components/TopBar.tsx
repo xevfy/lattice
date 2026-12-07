@@ -70,14 +70,14 @@ export function TopBar({
               fontSize: 18,
             }}
           >
-            B
+            L
           </Box>
           <Box>
             <Typography variant="h6" sx={{ lineHeight: 1.1 }}>
               Lattice
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.1 }}>
-              причал проектов
+              каталог проектов
             </Typography>
           </Box>
         </Box>

@@ -140,7 +140,7 @@ export function SettingsDialog({
               if (event.key === "Enter") void submit();
             }}
             label="Новый источник"
-            placeholder="/Users/me/lattice-registry или https://…/lattice-registry"
+            placeholder="~/lattice-registry или https://…/lattice-registry"
             size="small"
             fullWidth
             disabled={saving}

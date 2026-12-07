@@ -25,6 +25,8 @@ interface ProjectCardProps {
   progress?: InstallProgress;
   busy: boolean;
   updateAvailable: boolean;
+  /** Идёт удаление установки: отдельное состояние, чтобы не показывать «Установка…». */
+  uninstalling?: boolean;
   onInstall: () => void;
   onCancel: () => void;
   onDetails: () => void;
@@ -36,6 +38,7 @@ export function ProjectCard({
   progress,
   busy,
   updateAvailable,
+  uninstalling = false,
   onInstall,
   onCancel,
   onDetails,
@@ -130,7 +133,16 @@ export function ProjectCard({
       </CardContent>
 
       <CardActions sx={{ px: 2, pb: 1.75, pt: 0, gap: 1 }}>
-        {installed && !updateAvailable ? (
+        {uninstalling ? (
+          <Button
+            variant="outlined"
+            color="error"
+            startIcon={<CircularProgress size={16} color="inherit" />}
+            disabled
+          >
+            Удаление…
+          </Button>
+        ) : installed && !updateAvailable ? (
           <Tooltip
             title={
               installed.external
@@ -168,7 +180,7 @@ export function ProjectCard({
           </Button>
         )}
 
-        {busy ? (
+        {busy && !uninstalling ? (
           <Button variant="text" color="inherit" onClick={onCancel}>
             Отмена
           </Button>
@@ -181,7 +193,7 @@ export function ProjectCard({
         </Button>
       </CardActions>
 
-      {busy ? (
+      {busy && !uninstalling ? (
         <Box sx={{ px: 2, pb: 1.75, pt: 0 }}>
           <LinearProgress
             variant={percent === null ? "indeterminate" : "determinate"}

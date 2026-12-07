@@ -139,18 +139,28 @@ struct Catalog {
     warning: Option<String>,
 }
 
-fn empty_catalog(warning: Option<String>) -> Catalog {
+fn empty_catalog(source: &'static str, location: String, warning: Option<String>) -> Catalog {
     Catalog {
         index: RegistryIndex {
             schema_version: 1,
             generated_at_ms: 0,
             projects: Vec::new(),
         },
-        source: "unconfigured",
-        location: "реестр не настроен".to_owned(),
+        source,
+        location,
         verified: false,
         warning,
     }
+}
+
+/// Источник не задан: UI предложит открыть настройки и указать реестр.
+fn unconfigured_catalog(warning: Option<String>) -> Catalog {
+    empty_catalog("unconfigured", "реестр не настроен".to_owned(), warning)
+}
+
+/// Источник задан, но не загрузился: это ошибка реестра, а не отсутствие настройки.
+fn configured_catalog(spec: &str, error: String) -> Catalog {
+    empty_catalog("registry", spec.to_owned(), Some(error))
 }
 
 #[tauri::command]
@@ -190,19 +200,19 @@ fn catalog(state: tauri::State<'_, AppState>) -> Catalog {
 /// Прочитать каталог по текущему источнику: ошибки не роняют приложение, а попадают в warning.
 fn load_catalog(state: &AppState) -> Catalog {
     let Some(spec) = state.registry_spec() else {
-        return empty_catalog(Some(
+        return unconfigured_catalog(Some(
             "Источник не задан: укажите папку реестра или HTTPS URL в настройках".to_owned(),
         ));
     };
 
     let mut registry = match Registry::open(&spec) {
         Ok(registry) => registry,
-        Err(err) => return empty_catalog(Some(err.to_string())),
+        Err(err) => return configured_catalog(&spec, err.to_string()),
     };
 
     let index = match registry.index() {
         Ok(index) => index,
-        Err(err) => return empty_catalog(Some(err.to_string())),
+        Err(err) => return configured_catalog(&spec, err.to_string()),
     };
 
     let warning = if registry.requires_signature() {

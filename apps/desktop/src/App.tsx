@@ -75,6 +75,7 @@ export default function App() {
 
   const [selected, setSelected] = useState<IndexProject | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [uninstallingId, setUninstallingId] = useState<string | null>(null);
   const [progress, setProgress] = useState<Record<string, InstallProgress>>({});
   const [toast, setToast] = useState<Toast | null>(null);
 
@@ -179,7 +180,7 @@ export default function App() {
       await saveRegistry(spec);
       await refresh(false);
       setToast({
-        message: spec ? "Источник реестра сохранён" : "Источник сброшен на LATTICE_REGISTRY",
+        message: spec ? "Источник реестра сохранён" : "Источник сброшен",
         severity: "success",
       });
     },
@@ -342,7 +343,7 @@ export default function App() {
 
   const handleUninstall = useCallback(
     async (project: IndexProject) => {
-      setBusyId(project.id);
+      setUninstallingId(project.id);
       try {
         await uninstallProject(project.id);
         setToast({ message: `${project.name} удалён`, severity: "success" });
@@ -356,7 +357,7 @@ export default function App() {
           severity: "error",
         });
       } finally {
-        setBusyId(null);
+        setUninstallingId(null);
       }
     },
     [refresh],
@@ -500,7 +501,8 @@ export default function App() {
                     project={project}
                     installed={installed[project.id]}
                     progress={progress[project.id]}
-                    busy={busyId === project.id}
+                    busy={busyId === project.id || uninstallingId === project.id}
+                    uninstalling={uninstallingId === project.id}
                     updateAvailable={hasUpdate(project)}
                     onInstall={() => void handleInstall(project)}
                     onCancel={() => void handleCancel(project)}
@@ -518,6 +520,8 @@ export default function App() {
         installed={selected ? installed[selected.id] : undefined}
         progress={selected ? progress[selected.id] : undefined}
         busy={selected ? busyId === selected.id : false}
+        updateAvailable={selected ? hasUpdate(selected) : false}
+        uninstalling={selected ? uninstallingId === selected.id : false}
         onClose={() => setSelected(null)}
         onInstall={() => {
           if (selected) void handleInstall(selected);
