@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use berth_core::{Channel, ProjectId, RegistryIndex, Target};
-use berth_runtime::{Registry, Runtime};
-use berth_store::{InstalledApp, StateStore};
+use berth_runtime::{CancelToken, Registry, Runtime};
+use berth_store::InstalledApp;
 use serde::Serialize;
 use tauri::{Emitter as _, Manager as _};
 
@@ -18,6 +18,8 @@ const DEMO_INDEX: &str = include_str!("../fixtures/index.json");
 struct AppState {
     runtime: Result<Mutex<Runtime>, String>,
     registry: Option<String>,
+    /// Идущие установки: по идентификатору проекта, чтобы UI мог отменить загрузку.
+    cancellations: Mutex<BTreeMap<String, CancelToken>>,
 }
 
 impl AppState {
@@ -27,6 +29,7 @@ impl AppState {
                 .map(Mutex::new)
                 .map_err(|err| err.to_string()),
             registry: registry_spec(),
+            cancellations: Mutex::new(BTreeMap::new()),
         }
     }
 }
@@ -61,6 +64,9 @@ struct AppInfo {
     version: &'static str,
     platform: String,
     apps_dir: Option<String>,
+    state_dir: Option<String>,
+    /// Настроен ли публичный ключ: если нет, подписи не проверяются.
+    pubkey: bool,
 }
 
 /// Событие прогресса установки для UI.
@@ -81,15 +87,24 @@ struct InstalledInfo {
     installed_at: i64,
     update_available: bool,
     previous: Option<String>,
+    /// Ставил ли проект внешний менеджер: тогда Berth не управляет файлами и откатом.
+    external: bool,
 }
 
 impl From<InstalledApp> for InstalledInfo {
     fn from(app: InstalledApp) -> Self {
+        let external = matches!(
+            app.strategy,
+            berth_core::InstallStrategy::PackageManager { .. }
+                | berth_core::InstallStrategy::NativeInstaller { .. }
+        );
+
         Self {
             version: app.version.to_string(),
             installed_at: app.installed_at_ms,
             update_available: false,
             previous: app.previous.map(|version| version.to_string()),
+            external,
         }
     }
 }
@@ -123,15 +138,23 @@ fn demo_catalog(warning: Option<String>) -> Catalog {
 
 #[tauri::command]
 fn app_info(state: tauri::State<'_, AppState>) -> AppInfo {
+    let (apps_dir, state_dir) = match state.runtime.as_ref().ok().and_then(|runtime| runtime.lock().ok()) {
+        Some(runtime) => (
+            Some(runtime.paths.apps.display().to_string()),
+            Some(runtime.paths.root.display().to_string()),
+        ),
+        None => (None, None),
+    };
+
     AppInfo {
         name: "Berth",
         platform: Target::current().to_string(),
-        apps_dir: state
-            .runtime
-            .as_ref()
-            .ok()
-            .and_then(|runtime| runtime.lock().ok())
-            .map(|runtime| runtime.paths.apps.display().to_string()),
+        apps_dir,
+        state_dir,
+        pubkey: std::env::var("BERTH_PUBKEY")
+            .map(|value| !value.trim().is_empty())
+            .unwrap_or(false)
+            || option_env!("BERTH_PUBKEY").is_some_and(|value| !value.trim().is_empty()),
         version: env!("CARGO_PKG_VERSION"),
     }
 }
@@ -189,7 +212,11 @@ fn installed_projects(
 
 /// Скачать, проверить sha256, распаковать и записать установку.
 #[tauri::command]
-async fn install_project(app: tauri::AppHandle, id: String) -> Result<String, String> {
+async fn install_project(
+    app: tauri::AppHandle,
+    id: String,
+    channel: Option<String>,
+) -> Result<String, String> {
     let spec = app
         .state::<AppState>()
         .registry
@@ -198,6 +225,13 @@ async fn install_project(app: tauri::AppHandle, id: String) -> Result<String, St
             "Реестр не настроен: задайте BERTH_REGISTRY — путь к папке реестра или HTTPS URL"
                 .to_owned()
         })?;
+
+    let channel = match channel.as_deref().unwrap_or("stable") {
+        "stable" => Channel::Stable,
+        "beta" => Channel::Beta,
+        "nightly" => Channel::Nightly,
+        other => return Err(format!("Неизвестный канал: {other}")),
+    };
 
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
@@ -213,38 +247,98 @@ async fn install_project(app: tauri::AppHandle, id: String) -> Result<String, St
             .manifest(&project.manifest_path)
             .map_err(|err| err.to_string())?;
 
-        let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
-        let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
-        runtime.reload().map_err(|err| err.to_string())?;
+        let cancel = CancelToken::new();
+        {
+            let mut running = state
+                .cancellations
+                .lock()
+                .map_err(|_| "state lock is poisoned")?;
+            if running.contains_key(&id) {
+                return Err(format!("Проект {id} уже устанавливается"));
+            }
+            running.insert(id.clone(), cancel.clone());
+        }
 
-        let emitter = app.clone();
-        let project_id = id.clone();
+        let result = (|| -> Result<String, String> {
+            let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
+            let mut runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+            runtime.reload().map_err(|err| err.to_string())?;
 
-        let outcome = runtime
-            .install_with_progress(
-                &manifest,
-                Target::current(),
-                Channel::Stable,
-                &mut |progress| {
-                    if let Err(err) = emitter.emit(
-                        "install://progress",
-                        InstallProgressEvent {
-                            project_id: project_id.clone(),
-                            stage: progress.stage.as_str(),
-                            received: progress.received,
-                            total: progress.total,
-                        },
-                    ) {
-                        eprintln!("berth: failed to emit install progress: {err}");
-                    }
-                },
-            )
-            .map_err(|err| err.to_string())?;
+            let emitter = app.clone();
+            let project_id = id.clone();
 
-        Ok(outcome.version.to_string())
+            let outcome = runtime
+                .install_with_control(
+                    &manifest,
+                    Target::current(),
+                    channel,
+                    &mut |progress| {
+                        if let Err(err) = emitter.emit(
+                            "install://progress",
+                            InstallProgressEvent {
+                                project_id: project_id.clone(),
+                                stage: progress.stage.as_str(),
+                                received: progress.received,
+                                total: progress.total,
+                            },
+                        ) {
+                            eprintln!("berth: failed to emit install progress: {err}");
+                        }
+                    },
+                    &cancel,
+                )
+                .map_err(|err| err.to_string())?;
+
+            Ok(outcome.version.to_string())
+        })();
+
+        if let Ok(mut running) = state.cancellations.lock() {
+            running.remove(&id);
+        }
+
+        result
     })
     .await
     .map_err(|err| err.to_string())?
+}
+
+/// Попросить идущую установку остановиться.
+#[tauri::command]
+fn cancel_install(state: tauri::State<'_, AppState>, id: String) -> Result<bool, String> {
+    let running = state
+        .cancellations
+        .lock()
+        .map_err(|_| "state lock is poisoned")?;
+
+    match running.get(&id) {
+        Some(token) => {
+            token.cancel();
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
+/// Показать каталог приложений в системном файловом менеджере.
+#[tauri::command]
+fn reveal_apps_dir(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let runtime = state.runtime.as_ref().map_err(|err| err.clone())?;
+    let runtime = runtime.lock().map_err(|_| "state lock is poisoned")?;
+    let dir = runtime.paths.apps.clone();
+
+    let command = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(target_os = "windows") {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+
+    std::process::Command::new(command)
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| err.to_string())
 }
 
 /// Открыть установленный проект: `.app` — как приложение, консольный бинарник — в терминале.
@@ -281,6 +375,8 @@ pub fn run() {
             catalog,
             installed_projects,
             install_project,
+            cancel_install,
+            reveal_apps_dir,
             launch_project,
             rollback_project
         ])

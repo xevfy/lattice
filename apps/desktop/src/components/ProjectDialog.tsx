@@ -24,6 +24,7 @@ interface ProjectDialogProps {
   busy: boolean;
   onClose: () => void;
   onInstall: () => void;
+  onCancel: () => void;
   onRollback: () => void;
 }
 
@@ -34,6 +35,7 @@ export function ProjectDialog({
   busy,
   onClose,
   onInstall,
+  onCancel,
   onRollback,
 }: ProjectDialogProps) {
   const open = project !== null;
@@ -58,13 +60,16 @@ export function ProjectDialog({
                   variant="outlined"
                 />
               ) : null}
-              {installed?.previous ? (
+              {installed?.previous && !installed.external ? (
                 <Chip
                   label={`откат: ${installed.previous}`}
                   size="small"
                   variant="outlined"
                   color="warning"
                 />
+              ) : null}
+              {installed?.external ? (
+                <Chip label="внешняя установка" size="small" variant="outlined" color="warning" />
               ) : null}
               {(project.tags ?? []).map((tag) => (
                 <Chip key={tag} label={tag} size="small" variant="outlined" />
@@ -113,14 +118,19 @@ export function ProjectDialog({
 
           <DialogActions sx={{ px: 3, py: 2 }}>
             <Button onClick={onClose}>Закрыть</Button>
-            {installed?.previous ? (
+            {installed?.previous && !installed.external ? (
               <Button disabled={busy} onClick={onRollback}>
                 Откатить до {installed.previous}
               </Button>
             ) : null}
+            {busy ? (
+              <Button color="inherit" onClick={onCancel}>
+                Отмена
+              </Button>
+            ) : null}
             <Button
               variant="contained"
-              disabled={busy}
+              disabled={busy || Boolean(installed?.external && !installed.previous)}
               startIcon={installed ? <OpenInNewIcon /> : <DownloadIcon />}
               onClick={onInstall}
             >

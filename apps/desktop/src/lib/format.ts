@@ -65,6 +65,8 @@ export function stageLabel(stage: InstallStage): string {
       return "Распаковка…";
     case "activating":
       return "Активация версии…";
+    case "installing":
+      return "Системный установщик…";
     case "recording":
       return "Запись состояния…";
   }

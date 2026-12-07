@@ -1,6 +1,7 @@
 import DarkModeIcon from "@mui/icons-material/DarkMode";
 import LightModeIcon from "@mui/icons-material/LightMode";
 import SearchIcon from "@mui/icons-material/Search";
+import SettingsIcon from "@mui/icons-material/Settings";
 import SyncIcon from "@mui/icons-material/Sync";
 import CloseIcon from "@mui/icons-material/Close";
 import {
@@ -24,6 +25,7 @@ interface TopBarProps {
   onToggleMode: () => void;
   onRefresh: () => void;
   refreshing: boolean;
+  onSettings: () => void;
 }
 
 export function TopBar({
@@ -33,6 +35,7 @@ export function TopBar({
   onToggleMode,
   onRefresh,
   refreshing,
+  onSettings,
 }: TopBarProps) {
   return (
     <AppBar
@@ -118,6 +121,12 @@ export function TopBar({
         <Tooltip title={mode === "dark" ? "Светлая тема" : "Тёмная тема"}>
           <IconButton onClick={onToggleMode} aria-label="Переключить тему">
             {mode === "dark" ? <LightModeIcon /> : <DarkModeIcon />}
+          </IconButton>
+        </Tooltip>
+
+        <Tooltip title="Настройки">
+          <IconButton onClick={onSettings} aria-label="Настройки">
+            <SettingsIcon />
           </IconButton>
         </Tooltip>
       </Toolbar>

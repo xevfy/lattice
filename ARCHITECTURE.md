@@ -68,8 +68,8 @@ GitHub releases ──(bot, cron)──> berth-registry
 | `berth-core`     | Типы, валидация `ProjectId`, выбор артефакта под target, проверка манифеста   | serde, semver, thiserror |
 | `berth-registry` | `Transport` (HTTP-абстракция), ETag-кэш, `TrustAnchor` (ed25519)             | ed25519-dalek, base64 |
 | `berth-install`  | `plan()` → шаги установки, sha256-хэшер, проверка размера/контрольной суммы   | sha2 |
-| `berth-store`    | `Paths` под каждую ОС, `StateStore` (JSON сейчас, SQLite потом), откат        | serde_json |
-| `berth-runtime`  | Исполнение плана: HTTPS (`ureq`), zip/tar.gz, staging → rename, shims, запуск | ureq, tar, flate2, zip |
+| `berth-store`    | `Paths` под каждую ОС, `StateStore` (SQLite + миграция JSON), откат          | rusqlite |
+| `berth-runtime`  | Исполнение плана: HTTPS (`ureq`), архивы, стратегии, staging → rename, shims  | ureq, tar, flate2, zip, lzma-rs |
 
 `apps/desktop/src-tauri` — тонкая обвязка: команды Tauri вызывают крейты, вся логика снаружи.
 `apps/cli` — тот же движок без GUI: `berth list / show / install / installed / which / run / uninstall`.
@@ -102,9 +102,14 @@ UI не знает про сеть: он вызывает команды Tauri �
 - Индекс подписывается **ed25519** (raw base64 sig от `index.json`), ключ хранится в GitHub Secrets,
   публичная часть вшита в приложение на этапе сборки.
 - Каждый артефакт проверяется по `sha256` и `sizeBytes` до распаковки/запуска.
+- Необязательная `signature` артефакта — ed25519 над `sha256` в нижнем регистре. Если подпись
+  указана, а `BERTH_PUBKEY` не задан, установка останавливается: нельзя молча понизить доверие.
 - URL только `https://` и только из белого списка хостов (`github.com`, `objects.githubusercontent.com`,
   свой CDN).
 - Никаких `sh -c` из манифеста: аргументы передаются списком, silent-флаги — из объявленного набора.
+- `package-manager` и `native-installer` запускаются без shell; их результат фиксируется как
+  внешняя установка. Berth не удаляет чужие файлы и не обещает откат там, где версиями управляет
+  система.
 - Подробнее — [ADR 0004](docs/adr/0004-trust-model.md).
 
 ## Не-цели (пока)

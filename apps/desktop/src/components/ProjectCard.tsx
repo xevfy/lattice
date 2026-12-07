@@ -26,6 +26,7 @@ interface ProjectCardProps {
   busy: boolean;
   updateAvailable: boolean;
   onInstall: () => void;
+  onCancel: () => void;
   onDetails: () => void;
 }
 
@@ -36,6 +37,7 @@ export function ProjectCard({
   busy,
   updateAvailable,
   onInstall,
+  onCancel,
   onDetails,
 }: ProjectCardProps) {
   const platforms = project.targets ?? [];
@@ -118,14 +120,35 @@ export function ProjectCard({
               sx={{ height: 22 }}
             />
           ) : null}
+
+          {installed?.external ? (
+            <Tooltip title="Установлено пакетным менеджером или системным установщиком: обновлением и удалением управляет он">
+              <Chip label="внешняя" size="small" variant="outlined" sx={{ height: 22 }} />
+            </Tooltip>
+          ) : null}
         </Stack>
       </CardContent>
 
       <CardActions sx={{ px: 2, pb: 1.75, pt: 0, gap: 1 }}>
         {installed && !updateAvailable ? (
-          <Button variant="outlined" startIcon={<OpenInNewIcon />} onClick={onInstall}>
-            Открыть
-          </Button>
+          <Tooltip
+            title={
+              installed.external
+                ? "Запустите из меню приложений или терминала: Berth не знает путь до бинарника"
+                : ""
+            }
+          >
+            <span>
+              <Button
+                variant="outlined"
+                startIcon={<OpenInNewIcon />}
+                onClick={onInstall}
+                disabled={Boolean(installed.external) || busy}
+              >
+                Открыть
+              </Button>
+            </span>
+          </Tooltip>
         ) : (
           <Button
             variant="contained"
@@ -144,6 +167,12 @@ export function ProjectCard({
             {busy ? "Установка…" : updateAvailable ? "Обновить" : "Установить"}
           </Button>
         )}
+
+        {busy ? (
+          <Button variant="text" color="inherit" onClick={onCancel}>
+            Отмена
+          </Button>
+        ) : null}
 
         <Box sx={{ flex: 1 }} />
 

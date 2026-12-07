@@ -12,19 +12,43 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ProjectCard } from "./components/ProjectCard";
 import { ProjectDialog } from "./components/ProjectDialog";
+import { SettingsDialog } from "./components/SettingsDialog";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { installProject, launchProject, loadCatalog, onInstallProgress, rollbackProject } from "./lib/api";
+import {
+  cancelInstall,
+  installProject,
+  launchProject,
+  loadAppInfo,
+  loadCatalog,
+  onInstallProgress,
+  revealAppsDir,
+  rollbackProject,
+} from "./lib/api";
 import { compareVersions } from "./lib/format";
 import { buildTheme, type ColorMode } from "./theme";
-import type { Filter, IndexProject, InstallProgress, InstalledInfo, Toast } from "./types";
+import type {
+  AppInfo,
+  ChannelName,
+  Filter,
+  IndexProject,
+  InstallProgress,
+  InstalledInfo,
+  Toast,
+} from "./types";
 
 const MODE_KEY = "berth.theme";
+const CHANNEL_KEY = "berth.channel";
 
 function readMode(): ColorMode {
   const stored = localStorage.getItem(MODE_KEY);
   if (stored === "light" || stored === "dark") return stored;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function readChannel(): ChannelName {
+  const stored = localStorage.getItem(CHANNEL_KEY);
+  return stored === "beta" || stored === "nightly" ? stored : "stable";
 }
 
 export default function App() {
@@ -51,6 +75,11 @@ export default function App() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [progress, setProgress] = useState<Record<string, InstallProgress>>({});
   const [toast, setToast] = useState<Toast | null>(null);
+
+  const [channel, setChannel] = useState<ChannelName>(readChannel);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+  const [queue, setQueue] = useState<string[]>([]);
 
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
@@ -120,6 +149,29 @@ export default function App() {
     localStorage.setItem(MODE_KEY, mode);
   }, [mode]);
 
+  useEffect(() => {
+    localStorage.setItem(CHANNEL_KEY, channel);
+  }, [channel]);
+
+  useEffect(() => {
+    void loadAppInfo()
+      .then(setAppInfo)
+      .catch(() => setAppInfo(null));
+  }, []);
+
+  const handleRevealApps = useCallback(async () => {
+    try {
+      await revealAppsDir();
+    } catch (error) {
+      setToast({
+        message: `Не удалось открыть папку: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        severity: "error",
+      });
+    }
+  }, []);
+
   const hasUpdate = useCallback(
     (project: IndexProject) => {
       const local = installed[project.id];
@@ -182,6 +234,16 @@ export default function App() {
 
   const handleInstall = useCallback(
     async (project: IndexProject) => {
+      // Пока идёт установка, остальные запросы встают в очередь: две загрузки одновременно
+      // перетирали бы staging друг друга.
+      if (busyId && busyId !== project.id) {
+        setQueue((current) =>
+          current.includes(project.id) ? current : [...current, project.id],
+        );
+        setToast({ message: `${project.name} добавлен в очередь`, severity: "info" });
+        return;
+      }
+
       const local = installed[project.id];
       if (local && !hasUpdate(project)) {
         await handleOpen(project);
@@ -191,31 +253,66 @@ export default function App() {
       setBusyId(project.id);
       clearProgress(project.id);
       try {
-        const result = await installProject(project);
+        const result = await installProject(project, channel);
         setInstalled((current) => ({
           ...current,
           [project.id]: {
             version: result.version,
             installedAt: Date.now(),
             updateAvailable: false,
+            external: current[project.id]?.external,
           },
         }));
         setToast({ message: `${project.name} ${result.version} установлен`, severity: "success" });
         setSelected(null);
+        void refresh(false);
       } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const cancelled = message.toLowerCase().includes("cancelled");
+
         setToast({
-          message: `Не удалось установить ${project.name}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-          severity: "error",
+          message: cancelled
+            ? `Установка ${project.name} отменена`
+            : `Не удалось установить ${project.name}: ${message}`,
+          severity: cancelled ? "info" : "error",
         });
       } finally {
         setBusyId(null);
         clearProgress(project.id);
       }
     },
-    [installed, hasUpdate, handleOpen, clearProgress],
+    [busyId, installed, hasUpdate, handleOpen, clearProgress, channel, refresh],
   );
+
+  const handleCancel = useCallback(async (project: IndexProject) => {
+    try {
+      const requested = await cancelInstall(project.id);
+      setToast({
+        message: requested
+          ? `Останавливаю установку ${project.name}…`
+          : `${project.name} уже установлен`,
+        severity: "info",
+      });
+    } catch (error) {
+      setToast({
+        message: `Не удалось отменить установку: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        severity: "error",
+      });
+    }
+  }, []);
+
+  // Последовательная очередь: одна установка за раз, дальше — по порядку.
+  useEffect(() => {
+    if (busyId || queue.length === 0) return;
+
+    const [next, ...rest] = queue;
+    setQueue(rest);
+
+    const project = projects.find((candidate) => candidate.id === next);
+    if (project) void handleInstall(project);
+  }, [busyId, queue, projects, handleInstall]);
 
   const handleRollback = useCallback(
     async (project: IndexProject) => {
@@ -249,6 +346,7 @@ export default function App() {
           onToggleMode={() => setMode(mode === "dark" ? "light" : "dark")}
           onRefresh={() => void refresh(false)}
           refreshing={refreshing}
+          onSettings={() => setSettingsOpen(true)}
         />
 
         <Box sx={{ display: "flex", flex: 1, minHeight: 0 }}>
@@ -336,6 +434,7 @@ export default function App() {
                     busy={busyId === project.id}
                     updateAvailable={hasUpdate(project)}
                     onInstall={() => void handleInstall(project)}
+                    onCancel={() => void handleCancel(project)}
                     onDetails={() => setSelected(project)}
                   />
                 ))}
@@ -354,9 +453,24 @@ export default function App() {
         onInstall={() => {
           if (selected) void handleInstall(selected);
         }}
+        onCancel={() => {
+          if (selected) void handleCancel(selected);
+        }}
         onRollback={() => {
           if (selected) void handleRollback(selected);
         }}
+      />
+
+      <SettingsDialog
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        channel={channel}
+        onChannelChange={setChannel}
+        appInfo={appInfo}
+        location={location}
+        verified={verified}
+        demo={demo}
+        onRevealApps={() => void handleRevealApps()}
       />
 
       <Snackbar

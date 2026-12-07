@@ -7,7 +7,7 @@ use std::{
 use berth_core::ProjectId;
 use serde::{Deserialize, Serialize};
 
-use crate::{InstalledApp, StateStore};
+use crate::{InstalledApp, StateError, StateStore};
 
 /// Ошибки файлового хранилища состояния.
 #[derive(Debug, thiserror::Error)]
@@ -101,7 +101,7 @@ impl StateStore for JsonStore {
         self.apps.values().cloned().collect()
     }
 
-    fn record(&mut self, mut app: InstalledApp) {
+    fn record(&mut self, mut app: InstalledApp) -> Result<(), StateError> {
         if let Some(existing) = self.apps.get(&app.id) {
             app.previous = if existing.version != app.version {
                 Some(existing.version.clone())
@@ -112,14 +112,19 @@ impl StateStore for JsonStore {
 
         self.apps.insert(app.id.clone(), app);
         self.dirty = true;
+        Ok(())
     }
 
-    fn remove(&mut self, id: &ProjectId) -> Option<InstalledApp> {
+    fn remove(&mut self, id: &ProjectId) -> Result<Option<InstalledApp>, StateError> {
         let removed = self.apps.remove(id);
         if removed.is_some() {
             self.dirty = true;
         }
-        removed
+        Ok(removed)
+    }
+
+    fn flush(&mut self) -> Result<(), StateError> {
+        JsonStore::flush(self).map_err(|err| StateError::Io(err.to_string()))
     }
 }
 
@@ -137,7 +142,9 @@ mod tests {
         let mut store = JsonStore::load(&path).unwrap_or_else(|e| panic!("{e}"));
         assert!(store.list().is_empty());
 
-        store.record(sample_app("1.4.0"));
+        store
+            .record(sample_app("1.4.0"))
+            .unwrap_or_else(|err| panic!("{err}"));
         assert!(store.is_dirty());
         store.flush().unwrap_or_else(|e| panic!("{e}"));
         assert!(!store.is_dirty());

@@ -144,3 +144,11 @@ fn pubkey_spec() -> Option<String> {
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
 }
+
+/// Тот же ключ, что проверяет индекс, — для необязательных подписей артефактов.
+pub(crate) fn anchor() -> Result<Option<PublicKey>, RuntimeError> {
+    match pubkey_spec() {
+        Some(raw) => Ok(Some(PublicKey::from_base64(&raw)?)),
+        None => Ok(None),
+    }
+}

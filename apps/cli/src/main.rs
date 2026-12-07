@@ -7,7 +7,6 @@ use std::{error::Error, process::ExitCode};
 use berth_core::{Channel, ProjectId, Target};
 use berth_install::{plan, plan_version};
 use berth_runtime::{Registry, Runtime};
-use berth_store::StateStore;
 
 type CliResult = Result<(), Box<dyn Error>>;
 
@@ -203,10 +202,21 @@ fn install(spec: &str, positional: &[String], target: Target, channel: Channel) 
     };
 
     println!("installing {} {} for {target}", plan.project, plan.version);
-    println!("  artifact: {}", plan.artifact.url);
-    println!("  size: {} bytes", plan.artifact.size_bytes);
-    println!("  sha256: {}", plan.artifact.sha256);
-    println!("  strategy: {}", plan.artifact.install);
+    match &plan.artifact.install {
+        berth_core::InstallStrategy::PackageManager { manager, package } => {
+            println!("  package manager: {manager} ({package})");
+        }
+        berth_core::InstallStrategy::NativeInstaller { format, .. } => {
+            println!("  installer: {format} — {}", plan.artifact.url);
+            println!("  sha256: {}", plan.artifact.sha256);
+        }
+        strategy => {
+            println!("  artifact: {}", plan.artifact.url);
+            println!("  size: {} bytes", plan.artifact.size_bytes);
+            println!("  sha256: {}", plan.artifact.sha256);
+            println!("  strategy: {strategy}");
+        }
+    }
     println!();
 
     let mut runtime = Runtime::open()?;

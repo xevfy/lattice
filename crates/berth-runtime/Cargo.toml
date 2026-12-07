@@ -25,3 +25,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+base64 = { workspace = true }
+ed25519-dalek = { workspace = true }

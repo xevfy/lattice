@@ -43,9 +43,12 @@ impl InstalledApp {
 pub enum StateError {
     #[error("project {0} is not installed")]
     NotInstalled(ProjectId),
+
+    #[error("state io: {0}")]
+    Io(String),
 }
 
-/// Хранилище состояния. Сейчас реализовано в памяти, дальше — SQLite без изменения вызывающего кода.
+/// Хранилище состояния: JSON для совместимости, SQLite на постоянку.
 pub trait StateStore {
     /// Получить запись.
     fn get(&self, id: &ProjectId) -> Option<InstalledApp>;
@@ -54,10 +57,15 @@ pub trait StateStore {
     fn list(&self) -> Vec<InstalledApp>;
 
     /// Записать установку; если версия отличается, прошлая сохраняется для отката.
-    fn record(&mut self, app: InstalledApp);
+    fn record(&mut self, app: InstalledApp) -> Result<(), StateError>;
 
     /// Удалить запись, вернув её.
-    fn remove(&mut self, id: &ProjectId) -> Option<InstalledApp>;
+    fn remove(&mut self, id: &ProjectId) -> Result<Option<InstalledApp>, StateError>;
+
+    /// Сбросить изменения на диск. SQLite пишет сразу, JSON — по требованию.
+    fn flush(&mut self) -> Result<(), StateError> {
+        Ok(())
+    }
 }
 
 /// Реализация в памяти — для тестов и первых прогонов UI.
@@ -92,7 +100,7 @@ impl StateStore for MemoryStore {
         self.apps.values().cloned().collect()
     }
 
-    fn record(&mut self, mut app: InstalledApp) {
+    fn record(&mut self, mut app: InstalledApp) -> Result<(), StateError> {
         if let Some(existing) = self.apps.get(&app.id) {
             if existing.version != app.version {
                 app.previous = Some(existing.version.clone());
@@ -101,10 +109,11 @@ impl StateStore for MemoryStore {
             }
         }
         self.apps.insert(app.id.clone(), app);
+        Ok(())
     }
 
-    fn remove(&mut self, id: &ProjectId) -> Option<InstalledApp> {
-        self.apps.remove(id)
+    fn remove(&mut self, id: &ProjectId) -> Result<Option<InstalledApp>, StateError> {
+        Ok(self.apps.remove(id))
     }
 }
 
@@ -143,7 +152,9 @@ mod tests {
     fn records_and_lists() {
         let mut store = MemoryStore::new();
         assert!(store.is_empty());
-        store.record(app("1.4.0"));
+        store
+            .record(app("1.4.0"))
+            .unwrap_or_else(|err| panic!("{err}"));
 
         let id = ProjectId::new("lyrix").unwrap();
         assert_eq!(store.len(), 1);
@@ -157,8 +168,12 @@ mod tests {
     #[test]
     fn upgrade_keeps_previous_version() {
         let mut store = MemoryStore::new();
-        store.record(app("1.4.0"));
-        store.record(app("1.5.0"));
+        store
+            .record(app("1.4.0"))
+            .unwrap_or_else(|err| panic!("{err}"));
+        store
+            .record(app("1.5.0"))
+            .unwrap_or_else(|err| panic!("{err}"));
 
         let id = ProjectId::new("lyrix").unwrap();
         let current = store
@@ -174,9 +189,15 @@ mod tests {
     #[test]
     fn reinstall_same_version_keeps_rollback_target() {
         let mut store = MemoryStore::new();
-        store.record(app("1.4.0"));
-        store.record(app("1.5.0"));
-        store.record(app("1.5.0"));
+        store
+            .record(app("1.4.0"))
+            .unwrap_or_else(|err| panic!("{err}"));
+        store
+            .record(app("1.5.0"))
+            .unwrap_or_else(|err| panic!("{err}"));
+        store
+            .record(app("1.5.0"))
+            .unwrap_or_else(|err| panic!("{err}"));
 
         let id = ProjectId::new("lyrix").unwrap();
         let current = store
@@ -191,9 +212,16 @@ mod tests {
     #[test]
     fn removes() {
         let mut store = MemoryStore::new();
-        store.record(app("1.4.0"));
+        store
+            .record(app("1.4.0"))
+            .unwrap_or_else(|err| panic!("{err}"));
         let id = ProjectId::new("lyrix").unwrap();
-        assert!(store.remove(&id).is_some());
+        assert!(
+            store
+                .remove(&id)
+                .unwrap_or_else(|err| panic!("{err}"))
+                .is_some()
+        );
         assert!(store.get(&id).is_none());
     }
 }

@@ -1,7 +1,7 @@
 use berth_core::ProjectId;
 use berth_install::{InstallError, PathError, VerifyError};
 use berth_registry::TrustError;
-use berth_store::{JsonStoreError, PathsError};
+use berth_store::{PathsError, StateError};
 
 /// Всё, что может пойти не так на реальном пути: сеть, диск, архивы.
 #[derive(Debug, thiserror::Error)]
@@ -10,7 +10,7 @@ pub enum RuntimeError {
     Paths(#[from] PathsError),
 
     #[error("state: {0}")]
-    State(#[from] JsonStoreError),
+    State(#[from] StateError),
 
     #[error("plan: {0}")]
     Plan(#[from] InstallError),
@@ -36,6 +36,21 @@ pub enum RuntimeError {
     #[error("strategy `{0}` is not implemented yet")]
     UnsupportedStrategy(String),
 
+    #[error("installer format `{0}` is not supported on this platform")]
+    UnsupportedInstallerFormat(String),
+
+    #[error("install cancelled")]
+    Cancelled,
+
+    #[error("package manager `{0}` is not installed")]
+    PackageManagerMissing(String),
+
+    #[error("package manager {manager} failed: {message}")]
+    PackageManagerFailed { manager: String, message: String },
+
+    #[error("installer {path} failed: {message}")]
+    InstallerFailed { path: String, message: String },
+
     #[error("project {id} has no previous version to roll back to")]
     RollbackUnavailable { id: ProjectId },
 
@@ -48,8 +63,16 @@ pub enum RuntimeError {
     #[error("project {id} has no known executable")]
     NoExecutable { id: ProjectId },
 
+    #[error(
+        "project {id} is installed by a system package manager or installer: launch it from the app menu"
+    )]
+    ExternalExecutableUnknown { id: ProjectId },
+
     #[error("artifact url {0} has no file name")]
     NoFileName(String),
+
+    #[error("artifact is signed but no public key is configured (set BERTH_PUBKEY)")]
+    SignatureWithoutKey,
 
     #[error("registry index: {0}")]
     Index(#[from] berth_core::Error),

@@ -23,13 +23,28 @@ export interface RegistryIndex {
   projects: IndexProject[];
 }
 
-/** Локальное состояние установки — позже придёт из berth-store. */
+/** Локальное состояние установки — приходит из berth-store (SQLite). */
 export interface InstalledInfo {
   version: string;
   installedAt: number;
   updateAvailable: boolean;
   /** Предыдущая версия, если доступен откат. */
   previous?: string;
+  /** Ставил ли систему пакетный менеджер или системный установщик. */
+  external?: boolean;
+}
+
+/** Канал релизов: с него берётся последняя версия. */
+export type ChannelName = "stable" | "beta" | "nightly";
+
+/** Сведения о сборке и путях — для диалога настроек. */
+export interface AppInfo {
+  name: string;
+  version: string;
+  platform: string;
+  appsDir: string | null;
+  stateDir: string | null;
+  pubkey: boolean;
 }
 
 export type Filter = "all" | "installed" | "updates";
@@ -40,6 +55,7 @@ export type InstallStage =
   | "verifying"
   | "unpacking"
   | "activating"
+  | "installing"
   | "recording";
 
 export interface InstallProgress {

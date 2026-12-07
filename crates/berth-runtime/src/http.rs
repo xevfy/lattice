@@ -79,9 +79,12 @@ pub fn get(url: &str) -> Result<Vec<u8>, RuntimeError> {
 }
 
 /// GET с прогрессом: отдаёт (сколько получено, сколько обещано) по мере чтения.
+///
+/// `cancelled` проверяется между чанками, поэтому отмена не ждёт конца загрузки.
 pub fn download(
     url: &str,
     mut on_progress: impl FnMut(u64, Option<u64>),
+    mut cancelled: impl FnMut() -> bool,
 ) -> Result<Vec<u8>, RuntimeError> {
     match ureq::get(url).call() {
         Ok(response) if (200..300).contains(&response.status().as_u16()) => {
@@ -93,6 +96,10 @@ pub fn download(
             let mut chunk = vec![0u8; 64 * 1024];
 
             loop {
+                if cancelled() {
+                    return Err(RuntimeError::Cancelled);
+                }
+
                 let read = reader
                     .read(&mut chunk)
                     .map_err(|err| RuntimeError::Network(err.to_string()))?;

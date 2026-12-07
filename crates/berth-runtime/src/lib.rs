@@ -17,5 +17,6 @@ pub use error::RuntimeError;
 pub use http::HttpTransport;
 pub use registry::{Registry, Source};
 pub use runtime::{
-    InstallOutcome, InstallProgress, InstallStage, Runtime, find_executable, needs_update,
+    CancelToken, InstallOutcome, InstallProgress, InstallStage, Runtime, find_executable,
+    needs_update,
 };

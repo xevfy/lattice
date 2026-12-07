@@ -1,4 +1,11 @@
-import type { IndexProject, InstallProgress, InstalledInfo, RegistryIndex } from "../types";
+import type {
+  AppInfo,
+  ChannelName,
+  IndexProject,
+  InstallProgress,
+  InstalledInfo,
+  RegistryIndex,
+} from "../types";
 
 /** Демо-каталог: показывается, только когда UI открыт в браузере без Tauri. */
 const demoIndex: RegistryIndex = {
@@ -112,15 +119,42 @@ export async function loadCatalog(): Promise<LoadResult> {
 }
 
 /** Поставить проект: скачивание, sha256, распаковка и запись состояния — на стороне Rust. */
-export async function installProject(project: IndexProject): Promise<InstallResult> {
+export async function installProject(
+  project: IndexProject,
+  channel: ChannelName = "stable",
+): Promise<InstallResult> {
   if (!inTauri()) {
     await sleep(900);
     return { projectId: project.id, version: project.latest };
   }
 
   const { invoke } = await import("@tauri-apps/api/core");
-  const version = await invoke<string>("install_project", { id: project.id });
+  const version = await invoke<string>("install_project", { id: project.id, channel });
   return { projectId: project.id, version };
+}
+
+/** Попросить идущую установку остановиться; `false` — она уже закончилась. */
+export async function cancelInstall(id: string): Promise<boolean> {
+  if (!inTauri()) return false;
+
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<boolean>("cancel_install", { id });
+}
+
+/** Открыть каталог приложений в системном файловом менеджере. */
+export async function revealAppsDir(): Promise<void> {
+  if (!inTauri()) return;
+
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("reveal_apps_dir");
+}
+
+/** Сведения о сборке, путях и ключе — для диалога настроек. */
+export async function loadAppInfo(): Promise<AppInfo | null> {
+  if (!inTauri()) return null;
+
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<AppInfo>("app_info");
 }
 
 /** Запустить установленный проект. */
