@@ -43,7 +43,8 @@ npm run tauri dev
 
 Источник реестра задаётся в настройках приложения — папка или HTTPS-базовый URL; он хранится в
 `settings.json` рядом с `installed.db` и его же читает CLI. Если источник не задан:
-`LATTICE_REGISTRY` → `~/Projects/lattice-registry`. Подпись индекса проверяется, если задан
+`LATTICE_REGISTRY` → `https://xevfy.github.io/lattice-registry`. Для локальной разработки
+задайте `LATTICE_REGISTRY=../lattice-registry`. Подпись индекса проверяется, если задан
 `LATTICE_PUBKEY` (base64 ed25519).
 
 ## Структура

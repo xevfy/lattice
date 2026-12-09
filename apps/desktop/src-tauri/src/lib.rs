@@ -53,10 +53,13 @@ impl AppState {
     }
 }
 
+/// Публичный реестр по умолчанию.
+const DEFAULT_REGISTRY: &str = "https://xevfy.github.io/lattice-registry";
+
 /// `LATTICE_REGISTRY` — путь к папке реестра или HTTPS-базовый URL.
 ///
-/// Если переменная не задана, ищем рабочую копию реестра рядом с домашним каталогом —
-/// удобно для локальной разработки.
+/// Если переменная не задана, используется публичный подписанный реестр.
+/// Для локальной разработки задайте `LATTICE_REGISTRY=../lattice-registry`.
 fn registry_from_env() -> Option<String> {
     if let Ok(value) = std::env::var("LATTICE_REGISTRY") {
         let value = value.trim().to_owned();
@@ -65,14 +68,7 @@ fn registry_from_env() -> Option<String> {
         }
     }
 
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    let home = std::path::PathBuf::from(home);
-
-    ["Projects/lattice-registry", "lattice-registry"]
-        .iter()
-        .map(|candidate| home.join(candidate))
-        .find(|path| path.join("index.json").is_file())
-        .map(|path| path.display().to_string())
+    Some(DEFAULT_REGISTRY.to_owned())
 }
 
 /// Информация о сборке приложения для экрана «О программе».

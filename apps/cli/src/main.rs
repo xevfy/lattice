@@ -74,7 +74,10 @@ fn run() -> CliResult {
     }
 }
 
-/// Источник реестра по умолчанию: окружение → настройки приложения → текущая папка.
+/// Публичный реестр по умолчанию.
+const DEFAULT_REGISTRY: &str = "https://xevfy.github.io/lattice-registry";
+
+/// Источник реестра по умолчанию: окружение → настройки приложения → публичный реестр.
 ///
 /// GUI и CLI смотрят в один и тот же `settings.json`, иначе `lattice install`
 /// ставил бы не то, что показывает хаб.
@@ -92,7 +95,7 @@ fn default_registry() -> String {
         }
     }
 
-    ".".to_owned()
+    DEFAULT_REGISTRY.to_owned()
 }
 
 fn value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, Box<dyn Error>> {
