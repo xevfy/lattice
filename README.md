@@ -64,7 +64,7 @@ docs/adr/           # архитектурные решения
 
 - `lattice` — код;
 - `lattice-registry` — подписанные данные каталога;
-- `lattice-docs` — документация.
+- `lattice-site` — сайт и документация на [lattice.xevfy.xyz](https://lattice.xevfy.xyz).
 
 ## Лицензия
 
