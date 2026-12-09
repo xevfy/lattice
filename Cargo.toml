@@ -10,7 +10,7 @@ edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/xevfy/lattice"
-authors = ["xevfy <admin@lonestill.uk>"]
+authors = ["xevfy <365775169+xevfy@users.noreply.github.com>"]
 
 [workspace.dependencies]
 base64 = "0.22"
