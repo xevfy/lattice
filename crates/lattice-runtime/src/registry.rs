@@ -175,9 +175,10 @@ mod tests {
     #[test]
     fn tilde_is_expanded_from_home() {
         let home = PathBuf::from("/Users/me");
+        let expected = home.join("lattice-registry").display().to_string();
         assert_eq!(
             expand_tilde("~/lattice-registry", Some(home.as_path())),
-            "/Users/me/lattice-registry"
+            expected
         );
     }
 
