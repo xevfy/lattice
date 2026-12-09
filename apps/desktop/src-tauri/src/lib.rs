@@ -112,11 +112,7 @@ struct InstalledInfo {
 
 impl From<InstalledApp> for InstalledInfo {
     fn from(app: InstalledApp) -> Self {
-        let external = matches!(
-            app.strategy,
-            lattice_core::InstallStrategy::PackageManager { .. }
-                | lattice_core::InstallStrategy::NativeInstaller { .. }
-        );
+        let external = app.strategy.is_external();
 
         Self {
             version: app.version.to_string(),

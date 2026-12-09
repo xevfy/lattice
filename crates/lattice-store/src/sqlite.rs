@@ -286,9 +286,9 @@ mod tests {
         app.version = Version::new(1, 0, 0);
         app.install_dir = String::new();
         app.executable = Some("/opt/homebrew/bin/rg".into());
-        app.strategy = InstallStrategy::PackageManager {
-            manager: lattice_core::PackageManager::Brew,
-            package: "ripgrep".into(),
+        app.strategy = InstallStrategy::NativeInstaller {
+            format: lattice_core::InstallerFormat::Pkg,
+            silent_args: Vec::new(),
         };
 
         store
@@ -301,7 +301,7 @@ mod tests {
         assert_eq!(stored.executable.as_deref(), Some("/opt/homebrew/bin/rg"));
         assert!(matches!(
             stored.strategy,
-            InstallStrategy::PackageManager { .. }
+            InstallStrategy::NativeInstaller { .. }
         ));
 
         std::fs::remove_dir_all(&dir).unwrap_or_default();

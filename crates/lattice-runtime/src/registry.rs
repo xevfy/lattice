@@ -166,14 +166,6 @@ fn pubkey_spec() -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-/// Тот же ключ, что проверяет индекс, — для необязательных подписей артефактов.
-pub(crate) fn anchor() -> Result<Option<PublicKey>, RuntimeError> {
-    match pubkey_spec() {
-        Some(raw) => Ok(Some(PublicKey::from_base64(&raw)?)),
-        None => Ok(None),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};

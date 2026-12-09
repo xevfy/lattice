@@ -224,9 +224,6 @@ fn install(spec: &str, positional: &[String], target: Target, channel: Channel) 
 
     println!("installing {} {} for {target}", plan.project, plan.version);
     match &plan.artifact.install {
-        lattice_core::InstallStrategy::PackageManager { manager, package } => {
-            println!("  package manager: {manager} ({package})");
-        }
         lattice_core::InstallStrategy::NativeInstaller { format, .. } => {
             println!("  installer: {format} — {}", plan.artifact.url);
             println!("  sha256: {}", plan.artifact.sha256);

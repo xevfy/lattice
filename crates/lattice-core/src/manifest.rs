@@ -98,9 +98,6 @@ pub struct Artifact {
     pub sha256: String,
     /// Размер файла в байтах, проверяется вместе с хэшем.
     pub size_bytes: u64,
-    /// Необязательная подпись артефакта (base64), усиливает модель доверия.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature: Option<String>,
     /// Как именно ставить этот файл.
     pub install: InstallStrategy,
 }

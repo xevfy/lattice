@@ -1,7 +1,7 @@
 //! Исполнение плана установки: скачать, проверить, распаковать, активировать, записать.
 
 use std::{
-    env, fmt, fs,
+    fmt, fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::{
@@ -12,11 +12,9 @@ use std::{
 };
 
 use lattice_core::{
-    Artifact, Channel, InstallStrategy, InstallerFormat, PackageManager, ProjectId,
-    ProjectManifest, Target,
+    Artifact, Channel, InstallStrategy, InstallerFormat, ProjectId, ProjectManifest, Target,
 };
 use lattice_install::{InstallPlan, plan, plan_version, verify_bytes};
-use lattice_registry::{PublicKey, TrustAnchor};
 use lattice_store::{InstalledApp, Paths, SqliteStore, StateError, StateStore};
 use semver::Version;
 
@@ -248,11 +246,6 @@ impl Runtime {
         check_cancel(cancel)?;
 
         match &plan.artifact.install {
-            InstallStrategy::PackageManager { manager, package } => {
-                let manager = *manager;
-                let package = package.clone();
-                self.install_via_package_manager(plan, manager, &package, progress, cancel)
-            }
             InstallStrategy::NativeInstaller {
                 format,
                 silent_args,
@@ -340,59 +333,6 @@ impl Runtime {
             executable,
             downloaded_bytes: bytes.len() as u64,
             external: false,
-        })
-    }
-
-    /// Установка через системный пакетный менеджер (`brew`, `winget`, `apt-get`, …).
-    fn install_via_package_manager(
-        &mut self,
-        plan: InstallPlan,
-        manager: PackageManager,
-        package: &str,
-        progress: &mut dyn FnMut(InstallProgress),
-        cancel: &CancelToken,
-    ) -> Result<InstallOutcome, RuntimeError> {
-        let binary = which(manager.as_str())
-            .ok_or_else(|| RuntimeError::PackageManagerMissing(manager.as_str().to_owned()))?;
-
-        check_cancel(cancel)?;
-        progress(InstallProgress::at(InstallStage::Installing));
-
-        let args = manager_install_args(manager, package);
-        run_manager(&binary, &args)?;
-
-        check_cancel(cancel)?;
-        progress(InstallProgress::at(InstallStage::Recording));
-
-        let executable =
-            which(&package_binary_name(package)).map(|path| path.to_string_lossy().to_string());
-        let location = format!("{manager}:{package}");
-
-        let app = InstalledApp {
-            id: plan.project.clone(),
-            version: plan.version.clone(),
-            channel: plan.channel,
-            previous: None,
-            installed_at_ms: now_ms(),
-            install_dir: location.clone(),
-            executable: executable.clone(),
-            strategy: plan.artifact.install.clone(),
-            pinned: false,
-        };
-        self.store.record(app)?;
-        self.store.flush()?;
-
-        if let Some(exe) = &executable {
-            self.write_shim(&plan.project, Path::new(exe))?;
-        }
-
-        Ok(InstallOutcome {
-            id: plan.project,
-            version: plan.version,
-            dir: PathBuf::from(location),
-            executable: executable.map(PathBuf::from),
-            downloaded_bytes: 0,
-            external: true,
         })
     }
 
@@ -529,10 +469,7 @@ impl Runtime {
             .get(id)
             .ok_or_else(|| RuntimeError::NotInstalled(id.clone()))?;
 
-        if matches!(
-            app.strategy,
-            InstallStrategy::PackageManager { .. } | InstallStrategy::NativeInstaller { .. }
-        ) {
+        if app.strategy.is_external() {
             // Внешние установки версиями не управляются.
             return Err(RuntimeError::RollbackUnavailable { id: id.clone() });
         }
@@ -642,11 +579,6 @@ impl Runtime {
             .ok_or_else(|| RuntimeError::NotInstalled(id.clone()))?;
 
         match &app.strategy {
-            InstallStrategy::PackageManager { manager, package } => {
-                if let Some(binary) = which(manager.as_str()) {
-                    run_manager(&binary, &manager_uninstall_args(*manager, package))?;
-                }
-            }
             InstallStrategy::NativeInstaller { .. } => {
                 // Установку сделал системный установщик — удаляем только скачанный файл.
                 let installer = PathBuf::from(&app.install_dir);
@@ -749,152 +681,10 @@ fn check_cancel(cancel: &CancelToken) -> Result<(), RuntimeError> {
     Ok(())
 }
 
-/// Проверить размер, sha256 и, если есть, подпись артефакта.
+/// Проверить размер и sha256 артефакта.
 fn verify_artifact(bytes: &[u8], artifact: &Artifact) -> Result<(), RuntimeError> {
     verify_bytes(bytes, artifact)?;
-    let anchor = crate::registry::anchor()?;
-    verify_artifact_signature(artifact, anchor.as_ref())
-}
-
-/// Необязательная подпись артефакта: ed25519 над sha256 в нижнем регистре.
-fn verify_artifact_signature(
-    artifact: &Artifact,
-    anchor: Option<&PublicKey>,
-) -> Result<(), RuntimeError> {
-    let Some(signature) = artifact.signature.as_deref() else {
-        return Ok(());
-    };
-
-    let anchor = anchor.ok_or(RuntimeError::SignatureWithoutKey)?;
-    let payload = artifact.sha256.to_ascii_lowercase();
-    anchor.verify(payload.as_bytes(), Some(signature))?;
-
     Ok(())
-}
-
-/// Аргументы установки для пакетного менеджера. Никакого shell-разбора.
-pub fn manager_install_args(manager: PackageManager, package: &str) -> Vec<String> {
-    let mut args: Vec<String> = match manager {
-        PackageManager::Brew => vec!["install".into()],
-        PackageManager::Winget => vec![
-            "install".into(),
-            "--id".into(),
-            package.into(),
-            "--exact".into(),
-            "--silent".into(),
-            "--accept-package-agreements".into(),
-            "--accept-source-agreements".into(),
-        ],
-        PackageManager::Scoop => vec!["install".into()],
-        PackageManager::Apt => vec!["install".into(), "-y".into()],
-        PackageManager::Dnf => vec!["install".into(), "-y".into()],
-        PackageManager::Pacman => vec!["-S".into(), "--noconfirm".into()],
-    };
-
-    if !matches!(manager, PackageManager::Winget) {
-        args.push(package.to_owned());
-    }
-
-    args
-}
-
-/// Аргументы удаления для пакетного менеджера.
-pub fn manager_uninstall_args(manager: PackageManager, package: &str) -> Vec<String> {
-    match manager {
-        PackageManager::Brew => vec!["uninstall".into(), package.into()],
-        PackageManager::Winget => vec![
-            "uninstall".into(),
-            "--id".into(),
-            package.into(),
-            "--silent".into(),
-        ],
-        PackageManager::Scoop => vec!["uninstall".into(), package.into()],
-        PackageManager::Apt => vec!["remove".into(), "-y".into(), package.into()],
-        PackageManager::Dnf => vec!["remove".into(), "-y".into(), package.into()],
-        PackageManager::Pacman => vec!["-R".into(), "--noconfirm".into(), package.into()],
-    }
-}
-
-/// Имя бинаря, который обычно появляется после установки пакета.
-pub fn package_binary_name(package: &str) -> String {
-    // `node@20` → `node`, `homebrew/cask/firefox` → `firefox`.
-    let base = package.rsplit('/').next().unwrap_or(package);
-    match base.split_once('@') {
-        Some((name, _version)) if !name.is_empty() => name.to_owned(),
-        _ => base.to_owned(),
-    }
-}
-
-/// Найти исполняемый файл в PATH.
-pub fn which(name: &str) -> Option<PathBuf> {
-    let name_path = Path::new(name);
-    if name_path.components().count() > 1 {
-        return name_path.is_file().then(|| name_path.to_path_buf());
-    }
-
-    let path = env::var_os("PATH")?;
-    env::split_paths(&path)
-        .map(|dir| dir.join(name))
-        .find(|candidate| is_executable_file(candidate))
-}
-
-fn is_executable_file(path: &Path) -> bool {
-    let Ok(meta) = fs::metadata(path) else {
-        return false;
-    };
-
-    #[cfg(unix)]
-    let executable = {
-        use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o111 != 0
-    };
-
-    #[cfg(not(unix))]
-    let executable = true;
-
-    meta.is_file() && executable
-}
-
-fn run_manager(binary: &Path, args: &[String]) -> Result<(), RuntimeError> {
-    let output = Command::new(binary)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| RuntimeError::PackageManagerFailed {
-            manager: binary.display().to_string(),
-            message: err.to_string(),
-        })?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-
-    Err(RuntimeError::PackageManagerFailed {
-        manager: binary.display().to_string(),
-        message: tail(&output.stderr)
-            .or_else(|| tail(&output.stdout))
-            .unwrap_or_else(|| format!("exited with {}", output.status)),
-    })
-}
-
-fn tail(bytes: &[u8]) -> Option<String> {
-    let text = String::from_utf8_lossy(bytes);
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    let tail: String = trimmed
-        .lines()
-        .rev()
-        .take(8)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect::<Vec<_>>()
-        .join("\n");
-
-    Some(tail)
 }
 
 /// Запустить скачанный системный установщик ожидаемым для платформы способом.
@@ -1237,8 +1027,6 @@ fn now_ms() -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use lattice_core::{Arch, Os};
-
     use super::*;
 
     fn temp_paths(tag: &str) -> Paths {
@@ -1376,63 +1164,6 @@ mod tests {
     }
 
     #[test]
-    fn package_manager_arguments_are_explicit() {
-        assert_eq!(
-            manager_install_args(PackageManager::Brew, "ripgrep"),
-            vec!["install", "ripgrep"]
-        );
-
-        let winget = manager_install_args(PackageManager::Winget, "BurntSushi.ripgrep.MSVC");
-        assert!(winget.contains(&"--silent".to_owned()));
-        assert!(winget.contains(&"BurntSushi.ripgrep.MSVC".to_owned()));
-
-        assert_eq!(
-            manager_uninstall_args(PackageManager::Pacman, "ripgrep"),
-            vec!["-R", "--noconfirm", "ripgrep"]
-        );
-    }
-
-    #[test]
-    fn package_binary_name_strips_scopes_and_versions() {
-        assert_eq!(package_binary_name("ripgrep"), "ripgrep");
-        assert_eq!(package_binary_name("node@20"), "node");
-        assert_eq!(package_binary_name("homebrew/cask/firefox"), "firefox");
-    }
-
-    #[test]
-    fn manager_runner_reports_failures() {
-        let dir = std::env::temp_dir().join(format!("lattice-manager-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-
-            let ok = dir.join("ok");
-            fs::write(&ok, "#!/bin/sh\necho installed \"$@\" > \"$MARKER\"\n")
-                .unwrap_or_else(|e| panic!("{e}"));
-            let mut perms = fs::metadata(&ok)
-                .unwrap_or_else(|e| panic!("{e}"))
-                .permissions();
-            perms.set_mode(0o755);
-            fs::set_permissions(&ok, perms).unwrap_or_else(|e| panic!("{e}"));
-
-            let marker = dir.join("marker");
-            let status = Command::new(&ok)
-                .env("MARKER", &marker)
-                .args(["install", "demo"])
-                .status()
-                .unwrap_or_else(|e| panic!("{e}"));
-            assert!(status.success());
-            let text = fs::read_to_string(&marker).unwrap_or_else(|e| panic!("{e}"));
-            assert!(text.contains("install demo"));
-        }
-
-        fs::remove_dir_all(&dir).unwrap_or_default();
-    }
-
-    #[test]
     fn cancel_token_stops_install() {
         let cancel = CancelToken::new();
         assert!(check_cancel(&cancel).is_ok());
@@ -1442,48 +1173,5 @@ mod tests {
             check_cancel(&cancel),
             Err(RuntimeError::Cancelled)
         ));
-    }
-
-    #[test]
-    fn artifact_signature_must_match_sha256() {
-        use base64::{Engine as _, engine::general_purpose::STANDARD};
-        use ed25519_dalek::{Signer, SigningKey};
-
-        let seed = [7u8; 32];
-        let signing = SigningKey::from_bytes(&seed);
-        let key = PublicKey::from_seed(&seed);
-        let sha = "a".repeat(64);
-
-        let signature = STANDARD.encode(signing.sign(sha.as_bytes()).to_bytes());
-
-        let mut artifact = Artifact {
-            target: Target::new(Os::Linux, Arch::X86_64),
-            url: "https://example.com/demo.tar.gz".into(),
-            sha256: sha.clone(),
-            size_bytes: 1,
-            signature: Some(signature),
-            install: InstallStrategy::Portable {
-                strip_prefix: None,
-                executable: None,
-            },
-        };
-
-        assert!(
-            verify_artifact_signature(&artifact, Some(&key)).is_ok(),
-            "signature over sha256 must verify"
-        );
-
-        artifact.sha256 = "b".repeat(64);
-        assert!(
-            verify_artifact_signature(&artifact, Some(&key)).is_err(),
-            "signature for another sha256 must not verify"
-        );
-        assert!(matches!(
-            verify_artifact_signature(&artifact, None),
-            Err(RuntimeError::SignatureWithoutKey)
-        ));
-
-        artifact.signature = None;
-        assert!(verify_artifact_signature(&artifact, None).is_ok());
     }
 }

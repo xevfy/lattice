@@ -34,7 +34,7 @@ GitHub releases ──(bot, cron)──> lattice-registry
   │ 2. verify(ed25519): schema_version, generated_at, signature          │
   │ 3. выбрать проект → версию → артефакт под (os, arch)                 │
   │ 4. скачать артефакт → sha256 + size (+ подпись, если есть)           │
-  │ 5. применить InstallStrategy (portable / native / package manager)   │
+  │ 5. применить InstallStrategy (portable / native / raw)                 │
   │ 6. staging → atomic rename в каталог версии                          │
   │ 7. записать InstalledApp в локальный store (для обновлений/откатов)   │
   └──────────────────────────────────────────────────────────────────────┘
@@ -48,13 +48,11 @@ GitHub releases ──(bot, cron)──> lattice-registry
 
 - `ProjectManifest` — метаданные проекта + список `Release`.
 - `Release` — `semver::Version`, канал (`stable`/`beta`/`nightly`), список `Artifact`.
-- `Artifact` — `Target { os, arch }`, `url`, `sha256`, `sizeBytes`, опциональная `signature`,
-  `install: InstallStrategy`.
+- `Artifact` — `Target { os, arch }`, `url`, `sha256`, `sizeBytes`, `install: InstallStrategy`.
 - `InstallStrategy`:
   - `portable` — распаковать архив, опционально срезать корневую папку, указать `executable`;
   - `native-installer` — запустить системный установщик (`msi`/`pkg`/`dmg`/`deb`/`rpm`/`appimage`)
     с заданными silent-аргументами;
-  - `package-manager` — делегировать в `brew`/`winget`/`scoop`/`apt`/`dnf`/`pacman`;
   - `raw` — одиночный бинарник.
 - `RegistryIndex` — упрощённый каталог (`id`, `name`, `latest`, `manifestPath`), чтобы UI открывался
   без загрузки всех манифестов.
@@ -102,14 +100,11 @@ UI не знает про сеть: он вызывает команды Tauri �
 - Индекс подписывается **ed25519** (raw base64 sig от `index.json`), ключ хранится в GitHub Secrets,
   публичная часть вшита в приложение на этапе сборки.
 - Каждый артефакт проверяется по `sha256` и `sizeBytes` до распаковки/запуска.
-- Необязательная `signature` артефакта — ed25519 над `sha256` в нижнем регистре. Если подпись
-  указана, а `LATTICE_PUBKEY` не задан, установка останавливается: нельзя молча понизить доверие.
 - URL только `https://` и только из белого списка хостов (`github.com`, `objects.githubusercontent.com`,
   свой CDN).
 - Никаких `sh -c` из манифеста: аргументы передаются списком, silent-флаги — из объявленного набора.
-- `package-manager` и `native-installer` запускаются без shell; их результат фиксируется как
-  внешняя установка. Lattice не удаляет чужие файлы и не обещает откат там, где версиями управляет
-  система.
+- `native-installer` запускается без shell; его результат фиксируется как внешняя установка.
+  Lattice не удаляет чужие файлы и не обещает откат там, где версиями управляет система.
 - Подробнее — [ADR 0004](docs/adr/0004-trust-model.md).
 
 ## Не-цели (пока)

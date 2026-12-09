@@ -14,5 +14,5 @@ pub mod target;
 pub use error::{Error, Result};
 pub use index::{IndexProject, RegistryIndex};
 pub use manifest::{Artifact, Channel, ProjectId, ProjectManifest, Release};
-pub use strategy::{InstallStrategy, InstallerFormat, PackageManager};
+pub use strategy::{InstallStrategy, InstallerFormat};
 pub use target::{Arch, Os, Target};

@@ -42,12 +42,6 @@ pub enum RuntimeError {
     #[error("install cancelled")]
     Cancelled,
 
-    #[error("package manager `{0}` is not installed")]
-    PackageManagerMissing(String),
-
-    #[error("package manager {manager} failed: {message}")]
-    PackageManagerFailed { manager: String, message: String },
-
     #[error("installer {path} failed: {message}")]
     InstallerFailed { path: String, message: String },
 
@@ -70,9 +64,6 @@ pub enum RuntimeError {
 
     #[error("artifact url {0} has no file name")]
     NoFileName(String),
-
-    #[error("artifact is signed but no public key is configured (set LATTICE_PUBKEY)")]
-    SignatureWithoutKey,
 
     #[error("registry index: {0}")]
     Index(#[from] lattice_core::Error),

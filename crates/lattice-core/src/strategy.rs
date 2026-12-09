@@ -36,38 +36,6 @@ impl fmt::Display for InstallerFormat {
     }
 }
 
-/// Пакетный менеджер, которому можно делегировать установку.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum PackageManager {
-    Brew,
-    Winget,
-    Scoop,
-    Apt,
-    Dnf,
-    Pacman,
-}
-
-impl PackageManager {
-    /// Строковое представление, совпадающее с названием бинаря в PATH.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            PackageManager::Brew => "brew",
-            PackageManager::Winget => "winget",
-            PackageManager::Scoop => "scoop",
-            PackageManager::Apt => "apt-get",
-            PackageManager::Dnf => "dnf",
-            PackageManager::Pacman => "pacman",
-        }
-    }
-}
-
-impl fmt::Display for PackageManager {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
 /// Как именно артефакт превращается в установленную программу.
 ///
 /// Вариант объявляется в манифесте явно: Lattice не угадывает по расширению файла.
@@ -97,14 +65,6 @@ pub enum InstallStrategy {
         silent_args: Vec<String>,
     },
 
-    /// Отдать установку пакетному менеджеру.
-    PackageManager {
-        /// Менеджер.
-        manager: PackageManager,
-        /// Идентификатор пакета в этом менеджере.
-        package: String,
-    },
-
     /// Одиночный бинарник без упаковки.
     Raw {
         /// Имя исполняемого файла внутри скачанного файла.
@@ -119,9 +79,13 @@ impl InstallStrategy {
         match self {
             InstallStrategy::Portable { .. } => "portable",
             InstallStrategy::NativeInstaller { .. } => "native-installer",
-            InstallStrategy::PackageManager { .. } => "package-manager",
             InstallStrategy::Raw { .. } => "raw",
         }
+    }
+
+    /// Ставит ли система, а не Lattice: файлы и версии остаются вне нашего управления.
+    pub const fn is_external(&self) -> bool {
+        matches!(self, InstallStrategy::NativeInstaller { .. })
     }
 }
 
@@ -151,17 +115,23 @@ mod tests {
     }
 
     #[test]
-    fn package_manager_is_kebab_cased() {
-        let json = r#"{"type":"package-manager","manager":"brew","package":"xevfy/tap/foo"}"#;
+    fn native_installer_is_kebab_cased() {
+        let json = r#"{"type":"native-installer","format":"pkg","silentArgs":["/S"]}"#;
         let strategy: InstallStrategy =
             serde_json::from_str(json).unwrap_or_else(|e| panic!("{e}"));
-        assert!(matches!(strategy, InstallStrategy::PackageManager { .. }));
-        assert_eq!(strategy.kind(), "package-manager");
+        assert!(strategy.is_external());
+        assert_eq!(strategy.kind(), "native-installer");
     }
 
     #[test]
     fn unknown_type_is_rejected() {
         let json = r#"{"type":"teleport"}"#;
+        assert!(serde_json::from_str::<InstallStrategy>(json).is_err());
+    }
+
+    #[test]
+    fn package_manager_is_gone() {
+        let json = r#"{"type":"package-manager","manager":"brew","package":"foo"}"#;
         assert!(serde_json::from_str::<InstallStrategy>(json).is_err());
     }
 }
