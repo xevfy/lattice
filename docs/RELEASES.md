@@ -65,9 +65,9 @@ gh variable list --repo xevfy/lattice
 
 ## Подпись приложений
 
-Сейчас macOS-сборка подписывается ad-hoc, а Windows-установщик не подписан
-коммерческим сертификатом. Поэтому в документации описаны обходы Gatekeeper и
-SmartScreen. Если появятся сертификаты, добавьте соответствующие секреты
+Сейчас macOS-сборка не нотаризована, а Windows-установщик не подписан коммерческим
+сертификатом. Поэтому в документации описаны обходы Gatekeeper и SmartScreen. Если
+появятся сертификаты, добавьте соответствующие секреты
 (`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`,
 `TAURI_SIGNING_PRIVATE_KEY` и т.п.) и обновите workflow.
 
