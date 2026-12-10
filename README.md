@@ -68,8 +68,10 @@ npm run tauri dev
 ## Релизы
 
 Пуш тега `vX.Y.Z` запускает [`.github/workflows/release.yml`](.github/workflows/release.yml):
-workflow собирает DMG, Windows-установщики, AppImage/deb/rpm и публикует GitHub Release.
-Версия в `apps/desktop/src-tauri/tauri.conf.json` должна совпадать с тегом без `v`.
+workflow собирает Windows-установщики, AppImage/deb/rpm и публикует GitHub Release.
+macOS DMG собираются локально на macOS и прикрепляются к тому же релизу — в этом
+аккаунте GitHub-hosted macOS runners недоступны. Версия в
+`apps/desktop/src-tauri/tauri.conf.json` должна совпадать с тегом без `v`.
 Порядок выпуска и проверки описан в [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Структура

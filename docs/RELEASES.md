@@ -29,15 +29,45 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Тег запускает workflow. Он собирает:
+Тег запускает workflow. Он собирает Linux и Windows:
 
-- macOS: `.dmg` для `aarch64-apple-darwin` и `x86_64-apple-darwin`;
 - Linux: `.AppImage`, `.deb`, `.rpm` для `x86_64-unknown-linux-gnu`;
 - Windows: `.exe` (NSIS) и `.msi` для `x86_64-pc-windows-msvc`.
 
-После успешной сборки всех платформ job `publish` создаёт **опубликованный** (не draft)
-GitHub Release, прикрепляет установщики и `SHA256SUMS`. Текст релиза берётся из
+После успешной сборки job `publish` создаёт **опубликованный** (не draft) GitHub
+Release, прикрепляет установщики и `SHA256SUMS`. Текст релиза берётся из
 [`.github/RELEASE_NOTES.md`](../.github/RELEASE_NOTES.md).
+
+### macOS
+
+В этом аккаунте GitHub-hosted macOS runners не запускаются: jobs висят в очереди и
+отменяются через 15 минут. Поэтому macOS DMG собираются локально на Mac и
+прикрепляются к уже созданному релизу:
+
+```bash
+cd apps/desktop
+export LATTICE_PUBKEY="$(gh variable get LATTICE_PUBKEY)"
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+npm run tauri build -- --target aarch64-apple-darwin
+npm run tauri build -- --target x86_64-apple-darwin
+
+gh release upload v0.1.0 \
+  src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/Lattice_*_aarch64.dmg \
+  src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/Lattice_*_x64.dmg \
+  --clobber
+```
+
+После добавления DMG пересоберите контрольные суммы из **всех** файлов релиза:
+
+```bash
+mkdir -p /tmp/lattice-release && cd /tmp/lattice-release
+gh release download v0.1.0 --dir .
+sha256sum -- * > SHA256SUMS
+gh release upload v0.1.0 SHA256SUMS --clobber
+```
+
+Если macOS runner снова доступен, включите repository variable `BUILD_MACOS=true`:
+workflow соберёт обе архитектуры сам и включит их в `SHA256SUMS`.
 
 ## Ручной запуск и перезапуск
 
