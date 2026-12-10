@@ -3,7 +3,7 @@
 Кросс-платформенный хаб для моих open-source проектов: каталог, установка, обновление, откат и
 запуск. Один движок для GUI и CLI.
 
-> Статус: прототип. Реестр пока пуст — проекты добавляются манифестами.
+> Статус: прототип. Публичный реестр и релизы уже работают; каталог пополняется манифестами.
 
 ## Возможности
 
@@ -15,6 +15,24 @@
 - обновление, откат на предыдущую версию, удаление установки, отмена загрузки и очередь установок
   в UI;
 - SQLite-состояние (`installed.db`) с миграцией старого `installed.json`.
+
+## Установка
+
+Готовые сборки лежат в [GitHub Releases](https://github.com/xevfy/lattice/releases/latest):
+
+- macOS — `.dmg` для Apple Silicon и Intel;
+- Windows — `.exe` (NSIS) и `.msi`;
+- Linux — `.AppImage`, `.deb` и `.rpm`.
+
+macOS-сборка подписана ad-hoc, поэтому при первом запуске может понадобиться
+**правый клик → Открыть**. На Windows SmartScreen может попросить
+**Подробнее → Выполнить в любом случае**. Контрольные суммы — в `SHA256SUMS`.
+
+После запуска Lattice использует публичный подписанный реестр
+`https://xevfy.github.io/lattice-registry`. Другой источник задаётся в настройках или
+через `LATTICE_REGISTRY`.
+
+Подробные инструкции для всех платформ: [docs/INSTALL.md](docs/INSTALL.md).
 
 ## CLI
 
@@ -37,7 +55,7 @@ cargo run -p lattice-cli -- uninstall ion
 cargo test --workspace
 
 cd apps/desktop
-npm install
+npm ci
 npm run tauri dev
 ```
 
@@ -46,6 +64,13 @@ npm run tauri dev
 `LATTICE_REGISTRY` → `https://xevfy.github.io/lattice-registry`. Для локальной разработки
 задайте `LATTICE_REGISTRY=../lattice-registry`. Подпись индекса проверяется, если задан
 `LATTICE_PUBKEY` (base64 ed25519).
+
+## Релизы
+
+Пуш тега `vX.Y.Z` запускает [`.github/workflows/release.yml`](.github/workflows/release.yml):
+workflow собирает DMG, Windows-установщики, AppImage/deb/rpm и публикует GitHub Release.
+Версия в `apps/desktop/src-tauri/tauri.conf.json` должна совпадать с тегом без `v`.
+Порядок выпуска и проверки описан в [docs/RELEASES.md](docs/RELEASES.md).
 
 ## Структура
 
@@ -58,6 +83,8 @@ crates/
   lattice-install/  # план установки, sha256, выбор артефакта
   lattice-store/    # пути ОС и состояние (SQLite)
   lattice-runtime/  # HTTP, архивы, установка, shims
+docs/INSTALL.md     # установка из релизов
+docs/RELEASES.md    # процесс релиза
 docs/adr/           # архитектурные решения
 ```
 

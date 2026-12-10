@@ -1,17 +1,38 @@
 name: release
 
-# Собирает бандлы на трёх ОС и прикрепляет их к GitHub Release.
-# Запуск: тег v0.1.0 или вручную через workflow_dispatch.
+# Собирает установщики для macOS, Linux и Windows и публикует один GitHub Release.
+#
+# Запуск:
+#   - push тега vX.Y.Z;
+#   - вручную через workflow_dispatch с существующим тегом.
+#
+# Версия в apps/desktop/src-tauri/tauri.conf.json должна совпадать с тегом без `v`.
+
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Существующий тег для публикации, например v0.1.0"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
 jobs:
-  bundle:
+  build:
+    name: build (${{ matrix.os }} · ${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -25,9 +46,21 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
 
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Check version matches tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")"
+          expected="${RELEASE_TAG#v}"
+          if [ "$version" != "$expected" ]; then
+            echo "::error::tauri.conf.json version is $version, tag is $RELEASE_TAG"
+            exit 1
+          fi
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -43,30 +76,75 @@ jobs:
         if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
-            patchelf build-essential file
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
 
       - name: Install frontend dependencies
         working-directory: apps/desktop
         run: npm ci
 
-      - uses: tauri-apps/tauri-action@v0
+      - name: Build installers
+        working-directory: apps/desktop
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Публичный ключ реестра компилируется в бинарь: без него индекс не проверить.
+          # Публичный ключ реестра компилируется в бинарь, чтобы подпись
+          # публичного index.json проверялась в релизной сборке.
           LATTICE_PUBKEY: ${{ vars.LATTICE_PUBKEY }}
-          # Подпись и нотаризация (этап M4). Значения появятся, когда будут сертификаты.
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build -- --target ${{ matrix.target }}
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
         with:
-          projectPath: apps/desktop
-          args: --target ${{ matrix.target }}
-          tagName: ${{ github.ref_name }}
-          releaseName: "Lattice ${{ github.ref_name }}"
-          releaseDraft: true
-          prerelease: false
+          name: lattice-${{ matrix.target }}
+          path: |
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.dmg
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.AppImage
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.deb
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.rpm
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
+            apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.exe
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Verify artifacts and write checksums
+        run: |
+          set -euo pipefail
+          test -n "$(find dist -type f -print -quit)"
+          rm -f dist/SHA256SUMS
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          ls -lh dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "refs/tags/${RELEASE_TAG}" >/dev/null
+          args=(--title "Lattice ${RELEASE_TAG#v}" --notes-file .github/RELEASE_NOTES.md --latest)
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/* --clobber
+            gh release edit "$RELEASE_TAG" "${args[@]}"
+          else
+            gh release create "$RELEASE_TAG" dist/* "${args[@]}"
+          fi
