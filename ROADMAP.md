@@ -46,6 +46,7 @@
 
 ## M4 — Полировка релиза
 
+- [x] Публикация установщиков Lattice в GitHub Releases (DMG, EXE/MSI, AppImage/deb/rpm)
 - [ ] Подпись и нотаризация macOS, Authenticode для Windows
 - [ ] Апдейтер самого приложения (`tauri-plugin-updater`)
 - [ ] Первые собственные проекты в реестре (5+)

@@ -62,6 +62,7 @@ gh release upload v0.1.0 \
 ```bash
 mkdir -p /tmp/lattice-release && cd /tmp/lattice-release
 gh release download v0.1.0 --dir .
+rm -f SHA256SUMS
 sha256sum -- * > SHA256SUMS
 gh release upload v0.1.0 SHA256SUMS --clobber
 ```
