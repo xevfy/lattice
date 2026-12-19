@@ -7,7 +7,7 @@
 - [x] План установки и проверка артефакта (чистая логика + тесты)
 - [x] Заготовка Tauri v2 + React/Vite
 - [x] ADR 0001–0005
-- [x] Скелеты `lattice-registry` (схемы, скрипты, CI) и `lattice-docs` (Starlight)
+- [x] Скелеты `lattice-registry` (схемы, скрипты, CI) и `lattice-docs` (Starlight — позже удалён, дока перенесена в `lattice-site`)
 
 ## M1 — Реестр оживает (частично)
 
