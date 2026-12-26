@@ -430,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lattice-core",
  "lattice-install",
@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "semver",
  "serde",
@@ -451,7 +451,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-install"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lattice-core",
  "semver",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-registry"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-runtime"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -493,7 +493,7 @@ dependencies = [
 
 [[package]]
 name = "lattice-store"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lattice-core",
  "rusqlite",
