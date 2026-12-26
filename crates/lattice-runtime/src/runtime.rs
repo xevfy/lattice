@@ -325,6 +325,7 @@ impl Runtime {
 
         self.store.record(app)?;
         self.store.flush()?;
+        self.prune_old_versions(&plan.project);
 
         Ok(InstallOutcome {
             id: plan.project,
@@ -377,6 +378,7 @@ impl Runtime {
         };
         self.store.record(app)?;
         self.store.flush()?;
+        self.prune_old_versions(&plan.project);
 
         Ok(InstallOutcome {
             id: plan.project,
@@ -460,6 +462,23 @@ impl Runtime {
         }
 
         self.install(manifest, target, channel).map(Some)
+    }
+
+    /// Удалить старые каталоги версий проекта, оставив только `current` и `previous`.
+    ///
+    /// Ошибки удаления (например, занятый файл на Windows) игнорируются, чтобы не
+    /// ломать уже завершённую установку.
+    pub fn prune_old_versions(&self, id: &ProjectId) {
+        let Some(app) = self.store.get(id) else {
+            return;
+        };
+        let keep_current = app.version.to_string();
+        let keep_previous = app.previous.as_ref().map(ToString::to_string);
+        prune_version_dirs(
+            &self.paths.apps.join(id.as_str()),
+            &keep_current,
+            keep_previous.as_deref(),
+        );
     }
 
     /// Вернуться на предыдущую версию (и обратно — повторным вызовом).
@@ -1025,6 +1044,25 @@ fn now_ms() -> i64 {
         .unwrap_or_default()
 }
 
+fn prune_version_dirs(project_dir: &Path, keep_current: &str, keep_previous: Option<&str>) {
+    let Ok(entries) = fs::read_dir(project_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        if name == keep_current || keep_previous == Some(name.as_str()) {
+            continue;
+        }
+        let _ = fs::remove_dir_all(&path);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1173,5 +1211,31 @@ mod tests {
             check_cancel(&cancel),
             Err(RuntimeError::Cancelled)
         ));
+    }
+
+    #[test]
+    fn prune_old_versions_keeps_only_current_and_previous() {
+        let paths = temp_paths("prune");
+        let id = ProjectId::new("demo").unwrap_or_else(|e| panic!("{e}"));
+        let project_dir = paths.apps.join(id.as_str());
+        for ver in ["1.0.0", "1.1.0", "1.2.0", "1.3.0"] {
+            let dir = project_dir.join(ver);
+            fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+            fs::write(dir.join("demo"), ver).unwrap_or_else(|e| panic!("{e}"));
+        }
+
+        prune_version_dirs(&project_dir, "1.3.0", Some("1.2.0"));
+
+        assert!(!project_dir.join("1.0.0").exists());
+        assert!(!project_dir.join("1.1.0").exists());
+        assert!(project_dir.join("1.2.0").exists());
+        assert!(project_dir.join("1.3.0").exists());
+
+        prune_version_dirs(&project_dir, "1.3.0", None);
+
+        assert!(!project_dir.join("1.2.0").exists());
+        assert!(project_dir.join("1.3.0").exists());
+
+        fs::remove_dir_all(paths.root.parent().unwrap_or(&paths.root)).unwrap_or_default();
     }
 }
